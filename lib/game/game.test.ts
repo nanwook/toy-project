@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { Chart, Note } from "@/lib/game/chart";
+import { ChartDirector, type Chart, type Note } from "@/lib/game/chart";
 import { Game } from "@/lib/game/game";
 
 /** A chart of taps one second apart, starting at t=1, in a single cello section. */
@@ -302,9 +302,9 @@ describe("편성에 따라 바뀌는 악보", () => {
     expect(game.stage).toBeGreaterThanOrEqual(2);
     const t = 25;
     const pending = game.chart.notes.find((n) => game.statusOf(n.id) === "pending" && n.time > t)!;
-    const before = game.stage;
+    const before = game.difficulty;
     game.advance(pending.time + 0.13);
-    expect(game.stage).toBe(before - 1);
+    expect(game.difficulty).toBe(before - 1);
     // Keep playing so the rewritten part is reached.
     for (let u = pending.time + 0.14; u < pending.time + 4; u += 0.02) {
       game.advance(u);
@@ -312,5 +312,69 @@ describe("편성에 따라 바뀌는 악보", () => {
       if (next && next.kind === "tap" && game.combo < 5) game.press(next.time);
     }
     expect(game.chart.beats!.some((b) => b.jump === "down")).toBe(true);
+  });
+});
+
+describe("난이도 단계", () => {
+  it("3단계에서 콤보 8을 쌓을 때마다 난이도가 한 단계씩 오른다", () => {
+    const game = new Game(new ChartDirector());
+    expect(game.difficulty).toBe(1);
+    const levels: number[] = [];
+    for (let t = 0; t < 60 && game.level < 2; t += 0.02) {
+      const events = game.advance(t);
+      const next = game.chart.notes.find((n) => game.statusOf(n.id) === "pending" && Math.abs(n.time - t) < 0.01);
+      if (next && next.kind === "tap") events.push(...game.press(next.time));
+      if (next && next.kind === "hold") {
+        game.press(next.time);
+        events.push(...game.release(next.time + next.duration));
+      }
+      for (const e of events) if (e.type === "level") levels.push(e.to);
+    }
+    expect(game.stage).toBe(3);
+    expect(levels).toEqual([4, 5]);
+    expect(game.difficulty).toBe(5);
+    expect(game.result().maxDifficulty).toBe(5);
+  });
+
+  /** Plays perfectly until the full band has climbed `level` steps. */
+  function climb(level: number) {
+    const game = new Game(new ChartDirector());
+    for (let t = 0; t < 80 && game.level < level; t += 0.02) {
+      game.advance(t);
+      const next = game.chart.notes.find((n) => game.statusOf(n.id) === "pending" && Math.abs(n.time - t) < 0.01);
+      if (next?.kind === "tap") game.press(next.time);
+      if (next?.kind === "hold") {
+        game.press(next.time);
+        game.release(next.time + next.duration);
+      }
+    }
+    expect(game.level).toBe(level);
+    return game;
+  }
+
+  function missNext(game: Game) {
+    const pending = game.chart.notes.find((n) => game.statusOf(n.id) === "pending" && n.time > game.chart.notes[0].time)!;
+    return game.advance(pending.time + 0.13);
+  }
+
+  it("3단계 위에서 Miss가 나면 악기는 그대로 두고 난이도만 한 단계 내려간다", () => {
+    const game = climb(2);
+    const events = missNext(game);
+    expect(events).toContainEqual({ type: "level", from: 5, to: 4 });
+    expect(events.some((e) => e.type === "stage")).toBe(false);
+    expect(game.stage).toBe(3);
+    expect(game.level).toBe(1);
+    expect(game.result().maxDifficulty).toBe(5);
+  });
+
+  it("난이도 3단계(풀 편성)에서 Miss가 나면 그때부터 악기가 하나씩 빠진다", () => {
+    const game = climb(1);
+    missNext(game);
+    expect(game.level).toBe(0);
+    expect(game.stage).toBe(3);
+    const events = missNext(game);
+    expect(events).toContainEqual({ type: "stage", from: 3, to: 2 });
+    expect(game.stage).toBe(2);
+    expect(game.difficulty).toBe(2);
   });
 });

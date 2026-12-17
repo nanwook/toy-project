@@ -36,8 +36,8 @@ export interface Beat {
   section: number;
   /** Stage the music was arranged for when this beat was written. */
   stage: number;
-  /** Difficulty step, 0–5: rises every 15 seconds of the song. */
-  heat: number;
+  /** Levels earned above the full band: 0 until stage 3, then one per eight-combo. */
+  level: number;
   /** Set on the first beat after the arrangement jumped to a faster or slower part. */
   jump?: "up" | "down";
 }
@@ -57,11 +57,10 @@ const OUTRO = 1;
 /** The song plays for 90 seconds after the lead-in, 30 seconds per section. */
 export const SONG_SECONDS = 90;
 const SECTION_SECONDS = SONG_SECONDS / 3;
-/** The difficulty steps up this often. */
-export const HEAT_SECONDS = 15;
-export const MAX_HEAT = SONG_SECONDS / HEAT_SECONDS - 1;
-/** Extra tempo per difficulty step on top of the stage's tempo. */
-const HEAT_TEMPO = 0.03;
+/** Highest level the full band can climb to. */
+export const MAX_LEVEL = 5;
+/** Extra tempo per level on top of the stage's tempo. */
+const LEVEL_TEMPO = 0.04;
 
 /** How far ahead of the song clock notes are written. Must exceed the lane's fall time. */
 export const WRITE_AHEAD = 2;
@@ -161,7 +160,7 @@ export class ChartDirector {
   private cells: Cell[] = [];
   private cursorBeat = 0;
   private cursorTime = LEAD_IN;
-  private lastStage = 1;
+  private lastDifficulty = 1;
   private lastPick = -1;
   private jump: Beat["jump"];
 
@@ -174,9 +173,9 @@ export class ChartDirector {
     };
   }
 
-  /** Writes whole cells until the chart reaches `until` seconds, arranged for `stage`. */
-  extend(until: number, stage: number) {
-    while (this.cursorTime <= until && this.cursorTime < LEAD_IN + SONG_SECONDS) this.writeCell(stage);
+  /** Writes whole cells until the chart reaches `until` seconds, arranged for `stage` and `level`. */
+  extend(until: number, stage: number, level = 0) {
+    while (this.cursorTime <= until && this.cursorTime < LEAD_IN + SONG_SECONDS) this.writeCell(stage, level);
     if (this.cursorTime >= LEAD_IN + SONG_SECONDS) this.chart.end = this.cursorTime + OUTRO;
   }
 
@@ -195,27 +194,27 @@ export class ChartDirector {
     this.cursorBeat = cell.beat;
     this.cursorTime = cell.start;
     this.chart.end = Infinity;
-    this.lastStage = this.chart.beats!.at(-1)?.stage ?? 1;
+    const last = this.chart.beats!.at(-1);
+    this.lastDifficulty = last ? last.stage + last.level : 1;
     this.refreshSections();
     return true;
   }
 
-  private writeCell(stage: number) {
+  private writeCell(stage: number, level: number) {
     const { chart } = this;
     const beats = chart.beats!;
     const start = this.cursorTime;
     const elapsed = start - LEAD_IN;
     const section = Math.min(Math.floor(elapsed / SECTION_SECONDS), SECTION_PLAN.length - 1);
-    const heat = Math.min(Math.floor(elapsed / HEAT_SECONDS), MAX_HEAT);
     const plan = SECTION_PLAN[section];
-    const beatLength = 60 / (plan.bpm * STAGE_TEMPO[stage - 1] * (1 + HEAT_TEMPO * heat));
-    // Rhythm busyness follows both the band and the clock: every two difficulty steps
-    // is worth one stage, so even a lone cello gets harder as the song goes on.
-    const tier = Math.min(stage - 1 + Math.floor(heat / 2), MAX_TIER);
+    const beatLength = 60 / (plan.bpm * STAGE_TEMPO[stage - 1] * (1 + LEVEL_TEMPO * level));
+    // Rhythm busyness follows the band, and every two levels past the full band is worth one more tier.
+    const tier = Math.min(stage - 1 + Math.floor(level / 2), MAX_TIER);
 
     this.cells.push({ start, beatIndex: beats.length, noteIndex: chart.notes.length, beat: this.cursorBeat });
-    if (stage !== this.lastStage) this.jump = stage > this.lastStage ? "up" : "down";
-    this.lastStage = stage;
+    const difficulty = stage + level;
+    if (difficulty !== this.lastDifficulty) this.jump = difficulty > this.lastDifficulty ? "up" : "down";
+    this.lastDifficulty = difficulty;
 
     for (let i = 0; i < CELL_BEATS; i++) {
       beats.push({
@@ -224,7 +223,7 @@ export class ChartDirector {
         chord: (this.cursorBeat + i) % 8,
         section,
         stage,
-        heat,
+        level,
         jump: i === 0 ? this.jump : undefined,
       });
     }

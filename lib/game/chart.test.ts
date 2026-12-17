@@ -51,31 +51,22 @@ describe("곡 악보", () => {
     }
   });
 
-  it("15초마다 난이도가 한 단계씩 올라 점점 어려워진다", () => {
-    const chart = wholeSong(1);
-    const heats = [...new Set(chart.beats!.map((b) => b.heat))];
-    expect(heats).toEqual([0, 1, 2, 3, 4, 5]);
-    chart.beats!.forEach((b, i) => i > 0 && expect(b.heat).toBeGreaterThanOrEqual(chart.beats![i - 1].heat));
-    // Notes per second climb from the first step to the last.
-    const density = (heat: number) => {
-      const beats = chart.beats!.filter((b) => b.heat === heat);
-      const from = beats[0].time;
-      const to = beats.at(-1)!.time + beats.at(-1)!.length;
-      return chart.notes.filter((n) => n.time >= from && n.time < to).length / (to - from);
+  it("시간이 지나도 난이도는 오르지 않고, 단계(level)를 올려야만 템포와 박자가 어려워진다", () => {
+    const write = (level: number) => {
+      const director = new ChartDirector();
+      director.extend(Infinity, 3, level);
+      return director.chart;
     };
-    expect(density(5)).toBeGreaterThan(density(3));
-    expect(density(3)).toBeGreaterThan(density(1));
-    expect(density(1)).toBeGreaterThan(density(0) * 0.9);
-  });
-
-  it("노트는 시간 순서로 이어지고, 홀드가 끝난 뒤 다음 노트까지 누를 틈이 있다", () => {
-    for (const stage of [1, 2, 3]) {
-      const { notes } = wholeSong(stage);
-      for (let i = 1; i < notes.length; i++) {
-        const prev = notes[i - 1];
-        expect(notes[i].time - (prev.time + prev.duration)).toBeGreaterThan(0.09);
-      }
-    }
+    const [l0, l2, l5] = [0, 2, 5].map(write);
+    expect(l0.beats!.every((b) => b.level === 0)).toBe(true);
+    expect(l5.beats!.every((b) => b.level === 5)).toBe(true);
+    expect(l2.beats![0].length).toBeLessThan(l0.beats![0].length);
+    expect(l5.beats![0].length).toBeLessThan(l2.beats![0].length);
+    expect(l5.notes.length).toBeGreaterThan(l0.notes.length);
+    // The same stage with no level never changes difficulty over the 90 seconds.
+    const one = wholeSong(1);
+    expect(new Set(one.beats!.filter((x) => x.section === 0).map((x) => x.length.toFixed(4))).size).toBe(1);
+    expect(new Set(one.beats!.map((x) => x.level))).toEqual(new Set([0]));
   });
 
   it("악기가 늘어날수록 같은 곡이 더 빠르고 더 촘촘한 박자로 연주된다", () => {

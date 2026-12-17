@@ -65,8 +65,11 @@ export function ResultScreen({ result, totalSections, onRetry, onHome }: Props) 
         </div>
       </Card>
 
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 gap-2">
+        <Stat value={`${result.maxDifficulty}단계`} label="도달한 최고 난이도" />
         <Stat value={result.maxCombo} label="최고 콤보" />
+      </div>
+      <div className="grid grid-cols-2 gap-2">
         <Stat value={`${Math.round(result.perfectRate * 100)}%`} label="퍼펙트 비율" />
         <Stat value={`${result.sectionsReached}/${totalSections}`} label="진행 구간" />
       </div>

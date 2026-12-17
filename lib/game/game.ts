@@ -1,4 +1,4 @@
-import { ChartDirector, JUMP_AHEAD, WRITE_AHEAD, type Chart, type Note } from "./chart";
+import { ChartDirector, JUMP_AHEAD, MAX_LEVEL, WRITE_AHEAD, type Chart, type Note } from "./chart";
 
 export type Judgment = "perfect" | "good" | "miss";
 export type GameStatus = "playing" | "gameOver" | "clear";
@@ -9,6 +9,7 @@ export type GameEvent =
   | { type: "judgment"; judgment: Judgment; noteId: number }
   | { type: "holdStart"; noteId: number }
   | { type: "stage"; from: number; to: number }
+  | { type: "level"; from: number; to: number }
   | { type: "gameOver" }
   | { type: "clear" };
 
@@ -22,6 +23,8 @@ export interface GameResult {
   /** Share of all judgments that were Perfect, 0–1. */
   perfectRate: number;
   maxStage: number;
+  /** Highest difficulty step reached: the stage, plus levels earned at the full band. */
+  maxDifficulty: number;
   sectionsReached: number;
   rank: Rank;
 }
@@ -47,6 +50,9 @@ export class Game {
   maxCombo = 0;
   stage = 1;
   maxStage = 1;
+  /** Levels climbed above the full band; reset whenever the stage changes. */
+  level = 0;
+  maxDifficulty = 1;
   chances = CHANCES;
   /** Combo built since the stage last changed. */
   stageCombo = 0;
@@ -67,11 +73,16 @@ export class Game {
     if (source instanceof ChartDirector) {
       this.director = source;
       this.chart = source.chart;
-      source.extend(WRITE_AHEAD, this.stage);
+      source.extend(WRITE_AHEAD, this.stage, this.level);
     } else {
       this.chart = source;
     }
     this.noteStatus = this.chart.notes.map(() => "pending");
+  }
+
+  /** The difficulty step shown to the player: 1–3 by stage, then one more per level. */
+  get difficulty() {
+    return this.stage + this.level;
   }
 
   statusOf(noteId: number): NoteStatus {
@@ -122,7 +133,7 @@ export class Game {
     if (this.status !== "playing") return [];
     const events: GameEvent[] = [];
     if (this.director) {
-      this.director.extend(time + WRITE_AHEAD, this.stage);
+      this.director.extend(time + WRITE_AHEAD, this.stage, this.level);
       this.syncStatus();
     }
     for (const note of [...this.chart.notes]) {
@@ -158,6 +169,7 @@ export class Game {
       miss,
       perfectRate: total === 0 ? 0 : perfect / total,
       maxStage: this.maxStage,
+      maxDifficulty: this.maxDifficulty,
       sectionsReached:
         status === "clear" ? this.chart.sections.length : this.sectionAt(this.endTime) + 1,
       rank: status === "gameOver" ? "C" : rankFor(perfect, good, total),
@@ -173,7 +185,7 @@ export class Game {
       .reduce((latest, n) => Math.max(latest, n.time + n.duration), -Infinity);
     this.director.rewind(time + JUMP_AHEAD, touched);
     this.syncStatus();
-    this.director.extend(time + WRITE_AHEAD, this.stage);
+    this.director.extend(time + WRITE_AHEAD, this.stage, this.level);
     this.syncStatus();
     return events;
   }
@@ -192,7 +204,13 @@ export class Game {
       this.noteStatus[note.id] = "missed";
       this.combo = 0;
       this.stageCombo = 0;
-      if (this.stage > 1) {
+      if (this.level > 0) {
+        // Past the full band a miss only costs a difficulty step; the instruments stay.
+        const from = this.difficulty;
+        this.level--;
+        this.rewritePending = true;
+        events.push({ type: "level", from, to: this.difficulty });
+      } else if (this.stage > 1) {
         events.push(this.setStage(this.stage - 1));
       } else if (--this.chances === 0) {
         this.status = "gameOver";
@@ -209,8 +227,18 @@ export class Game {
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     const comboBonus = 1 + Math.floor(this.combo / 10) * 0.1;
     this.score += Math.round(POINTS[judgment] * this.stage * comboBonus);
-    if (this.stageCombo >= COMBO_PER_STAGE && this.stage < MAX_STAGE) {
-      events.push(this.setStage(this.stage + 1));
+    if (this.stageCombo >= COMBO_PER_STAGE) {
+      if (this.stage < MAX_STAGE) {
+        events.push(this.setStage(this.stage + 1));
+      } else if (this.level < MAX_LEVEL) {
+        // The full band keeps climbing: every further eight-combo makes the part harder.
+        const from = this.difficulty;
+        this.level++;
+        this.stageCombo = 0;
+        this.rewritePending = true;
+        this.maxDifficulty = Math.max(this.maxDifficulty, this.difficulty);
+        events.push({ type: "level", from, to: this.difficulty });
+      }
     }
     return events;
   }
@@ -218,9 +246,11 @@ export class Game {
   private setStage(to: number): GameEvent {
     const from = this.stage;
     this.stage = to;
+    this.level = 0;
     this.stageCombo = 0;
     this.rewritePending = true;
     this.maxStage = Math.max(this.maxStage, to);
+    this.maxDifficulty = Math.max(this.maxDifficulty, this.difficulty);
     // Every arrival at a new stage, up or down, refills the chances used only at stage 1.
     this.chances = CHANCES;
     return { type: "stage", from, to };
