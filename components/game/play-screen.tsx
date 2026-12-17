@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 
 import type { CanonAudio } from "@/lib/audio/canon-audio";
 import { CHANCES, COMBO_PER_STAGE, Game, MAX_STAGE, type GameEvent, type GameResult, type Judgment } from "@/lib/game/game";
@@ -31,7 +31,6 @@ export function PlayScreen({ audio, onFinish }: Props) {
   const [pulse, setPulse] = useState<{ id: number; index: number } | null>(null);
   const [pressed, setPressed] = useState(false);
   const [shakeId, setShakeId] = useState(0);
-  const laneRef = useRef<HTMLDivElement>(null);
   const nextId = useRef(0);
   const finished = useRef(false);
   const onFinishRef = useRef(onFinish);
@@ -40,8 +39,8 @@ export function PlayScreen({ audio, onFinish }: Props) {
     onFinishRef.current = onFinish;
   });
 
-  useEffect(() => {
-    const lane = laneRef.current;
+  // The lane remounts on every miss to replay its shake, so observe whichever node is mounted.
+  const laneRef = useCallback((lane: HTMLDivElement | null) => {
     if (!lane) return;
     const observer = new ResizeObserver(([entry]) => setLaneHeight(entry.contentRect.height));
     observer.observe(lane);
