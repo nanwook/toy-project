@@ -1,0 +1,65 @@
+import { createClient } from "@supabase/supabase-js";
+
+import type { Rank } from "@/lib/game/game";
+
+import type { ScoreRow, ScoreStore } from "./scoreboard";
+
+const TABLE = "scores";
+const UNIQUE_VIOLATION = "23505";
+
+interface DbRow {
+  nickname: string;
+  score: number;
+  rank: Rank;
+  max_stage: number;
+  created_at: string;
+}
+
+/** Scoreboard records in the Supabase `scores` table (see supabase/migrations). */
+export function createSupabaseStore(url: string, publishableKey: string): ScoreStore {
+  const db = createClient(url, publishableKey, { auth: { persistSession: false, autoRefreshToken: false } });
+
+  return {
+    async insert(row) {
+      const { data, error } = await db
+        .from(TABLE)
+        .insert({ nickname: row.nickname, score: row.score, rank: row.rank, max_stage: row.maxStage })
+        .select("created_at")
+        .single();
+      if (error) return { ok: false, kind: error.code === UNIQUE_VIOLATION ? "duplicate" : "error" };
+      return { ok: true, createdAt: data.created_at };
+    },
+
+    async top(limit) {
+      const { data, error } = await db
+        .from(TABLE)
+        .select("nickname, score, rank, max_stage, created_at")
+        .order("score", { ascending: false })
+        .order("created_at", { ascending: true })
+        .limit(limit)
+        .overrideTypes<DbRow[], { merge: false }>();
+      if (error) throw error;
+      return data.map(toScoreRow);
+    },
+
+    async countBefore(score, createdAt) {
+      const [higher, earlier] = await Promise.all([
+        db.from(TABLE).select("*", { count: "exact", head: true }).gt("score", score),
+        db.from(TABLE).select("*", { count: "exact", head: true }).eq("score", score).lt("created_at", createdAt),
+      ]);
+      if (higher.error) throw higher.error;
+      if (earlier.error) throw earlier.error;
+      return (higher.count ?? 0) + (earlier.count ?? 0);
+    },
+
+    async countAll() {
+      const { count, error } = await db.from(TABLE).select("*", { count: "exact", head: true });
+      if (error) throw error;
+      return count ?? 0;
+    },
+  };
+}
+
+function toScoreRow(row: DbRow): ScoreRow {
+  return { nickname: row.nickname, score: row.score, rank: row.rank, maxStage: row.max_stage, createdAt: row.created_at };
+}
