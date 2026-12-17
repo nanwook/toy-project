@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState }
 import { Button } from "@/components/ui/button";
 
 import type { CanonAudio } from "@/lib/audio/canon-audio";
-import { beatAt } from "@/lib/game/chart";
+import { beatAt, MAX_LEVEL } from "@/lib/game/chart";
 import { CHANCES, COMBO_PER_STAGE, Game, MAX_STAGE, type GameEvent, type GameResult, type Judgment } from "@/lib/game/game";
 import { cn } from "@/lib/utils";
 
@@ -43,7 +43,6 @@ export function PlayScreen({ audio, onFinish }: Props) {
   const countdownTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const nextId = useRef(0);
   const finished = useRef(false);
-  const lastHeat = useRef(0);
   const onFinishRef = useRef(onFinish);
 
   useLayoutEffect(() => {
@@ -102,6 +101,9 @@ export function PlayScreen({ audio, onFinish }: Props) {
         const joined = INSTRUMENTS[event.to - 1];
         setToast({ id: nextId.current++, text: up ? `${joined.label} 합류!` : "악기가 빠졌어요", down: !up });
         if (up) setPulse({ id: nextId.current++, index: event.to - 1 });
+      } else if (event.type === "level") {
+        const up = event.to > event.from;
+        setToast({ id: nextId.current++, text: `난이도 ${up ? "UP" : "DOWN"}! ${event.to}단계`, down: !up });
       } else if (event.type === "gameOver" || event.type === "clear") {
         finish(event.type);
       }
@@ -151,26 +153,16 @@ export function PlayScreen({ audio, onFinish }: Props) {
   }
 
   // Keep the latest handlers reachable from listeners registered once.
-  function announceHeat(heat: number) {
-    setToast({ id: nextId.current++, text: `난이도 UP! Lv.${heat + 1}`, down: false });
-  }
-
-  const handlers = useRef({ press, release, handleEvents, pauseGame, announceHeat });
+  const handlers = useRef({ press, release, handleEvents, pauseGame });
   useLayoutEffect(() => {
-    handlers.current = { press, release, handleEvents, pauseGame, announceHeat };
+    handlers.current = { press, release, handleEvents, pauseGame };
   });
 
   useEffect(() => {
     audio.start(game.chart, () => game.stage);
     let raf = 0;
     const loop = () => {
-      const songTime = audio.songTime();
-      handlers.current.handleEvents(game.advance(songTime));
-      const heat = beatAt(game.chart, songTime)?.heat ?? 0;
-      if (heat > lastHeat.current && songTime > 0) {
-        lastHeat.current = heat;
-        handlers.current.announceHeat(heat);
-      }
+      handlers.current.handleEvents(game.advance(audio.songTime()));
       rerender();
       if (game.status === "playing") raf = requestAnimationFrame(loop);
     };
@@ -215,7 +207,6 @@ export function PlayScreen({ audio, onFinish }: Props) {
   const danger = game.stage === 1 && game.chances < CHANCES;
   // 1 on each beat, easing to 0 before the next; drives the ring glow and equalizer.
   const beat = beatAt(game.chart, now);
-  const heat = beat?.heat ?? 0;
   const beatPhase = beat ? Math.min(Math.max((now - beat.time) / beat.length, 0), 1) % 1 : 0;
   const beatPulse = (1 - beatPhase) ** 4;
   const surfaceVars = { "--pulse": beatPulse.toFixed(3), "--t": now.toFixed(3) } as React.CSSProperties;
@@ -235,7 +226,7 @@ export function PlayScreen({ audio, onFinish }: Props) {
       <div className="flex items-start gap-3">
         <div>
           <div className="text-xs text-muted-foreground" data-testid="section-label">
-            구간 {sectionIndex + 1} · {instrumentLabel(section.instrument)} · 난이도 {heat + 1}
+            구간 {sectionIndex + 1} · {instrumentLabel(section.instrument)} · 난이도 {game.difficulty}
           </div>
           <div className="neon-display mt-1 text-[30px] leading-none tabular-nums" data-testid="score">
             {game.score.toLocaleString("ko-KR")}
@@ -294,6 +285,8 @@ export function PlayScreen({ audio, onFinish }: Props) {
           <span className="text-muted-foreground">
             편성 {game.stage}단계
             {game.stage < MAX_STAGE && ` · 다음 악기까지 ${COMBO_PER_STAGE - game.stageCombo}`}
+            {game.stage === MAX_STAGE && game.level < MAX_LEVEL && ` · 다음 난이도까지 ${COMBO_PER_STAGE - game.stageCombo}`}
+            {game.stage === MAX_STAGE && game.level >= MAX_LEVEL && " · 최고 난이도"}
           </span>
         )}
       </div>
