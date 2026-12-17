@@ -35,6 +35,7 @@ export function createSupabaseStore(url: string, publishableKey: string): ScoreS
         .from(TABLE)
         .select("nickname, score, rank, max_difficulty, created_at")
         .order("score", { ascending: false })
+        .order("max_difficulty", { ascending: false })
         .order("created_at", { ascending: true })
         .limit(limit)
         .overrideTypes<DbRow[], { merge: false }>();
@@ -42,14 +43,17 @@ export function createSupabaseStore(url: string, publishableKey: string): ScoreS
       return data.map(toScoreRow);
     },
 
-    async countBefore(score, createdAt) {
-      const [higher, earlier] = await Promise.all([
-        db.from(TABLE).select("*", { count: "exact", head: true }).gt("score", score),
-        db.from(TABLE).select("*", { count: "exact", head: true }).eq("score", score).lt("created_at", createdAt),
+    async countBefore({ score, maxDifficulty, createdAt }) {
+      const count = () => db.from(TABLE).select("*", { count: "exact", head: true });
+      const [higher, harder, earlier] = await Promise.all([
+        count().gt("score", score),
+        count().eq("score", score).gt("max_difficulty", maxDifficulty),
+        count().eq("score", score).eq("max_difficulty", maxDifficulty).lt("created_at", createdAt),
       ]);
       if (higher.error) throw higher.error;
+      if (harder.error) throw harder.error;
       if (earlier.error) throw earlier.error;
-      return (higher.count ?? 0) + (earlier.count ?? 0);
+      return (higher.count ?? 0) + (harder.count ?? 0) + (earlier.count ?? 0);
     },
 
     async countAll() {

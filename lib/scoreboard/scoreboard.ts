@@ -21,10 +21,10 @@ export type InsertOutcome = { ok: true; createdAt: string } | { ok: false; kind:
 /** Where scoreboard records live. The app uses Supabase; tests use an in-memory copy. */
 export interface ScoreStore {
   insert(row: NewScore): Promise<InsertOutcome>;
-  /** Best scores first; equal scores keep the earlier registration on top. */
+  /** Best scores first; equal scores put the higher difficulty on top, then the earlier registration. */
   top(limit: number): Promise<ScoreRow[]>;
-  /** Rows ranked above a record with this score and registration time. */
-  countBefore(score: number, createdAt: string): Promise<number>;
+  /** Rows ranked above a record with this score, difficulty and registration time. */
+  countBefore(row: { score: number; maxDifficulty: number; createdAt: string }): Promise<number>;
   countAll(): Promise<number>;
 }
 
@@ -49,7 +49,7 @@ export async function registerScore(
   // hit "nickname taken", so report success without a position instead of an error.
   try {
     const [before, total] = await Promise.all([
-      store.countBefore(result.score, inserted.createdAt),
+      store.countBefore({ score: result.score, maxDifficulty: result.maxDifficulty, createdAt: inserted.createdAt }),
       store.countAll(),
     ]);
     return { status: "ok", position: before + 1, total };

@@ -32,6 +32,19 @@ describe("registerScore", () => {
     expect(await registerScore(store, "나중", play)).toEqual({ status: "ok", position: 2, total: 2 });
   });
 
+  test("점수가 같으면 난이도가 높은 기록이 위라서 난이도가 낮으면 먼저 등록했어도 아래 순위다", async () => {
+    const store = createMemoryStore([{ ...row("먼저", 48720, "2026-12-16T01:00:00Z"), maxDifficulty: 3 }, { ...row("높은난이도", 48720, "2026-12-16T02:00:00Z"), maxDifficulty: 7 }]);
+
+    expect(await registerScore(store, "나중", play)).toEqual({ status: "ok", position: 2, total: 3 });
+    expect((await loadBoard(store)).map((r) => r.nickname)).toEqual(["높은난이도", "나중", "먼저"]);
+  });
+
+  test("점수가 다르면 난이도가 낮아도 점수가 높은 기록이 위다", async () => {
+    const store = createMemoryStore([{ ...row("고난이도", 40000, "2026-12-16T01:00:00Z"), maxDifficulty: 8 }]);
+
+    expect(await registerScore(store, "고득점", { ...play, maxDifficulty: 1 })).toEqual({ status: "ok", position: 1, total: 2 });
+  });
+
   test("앞뒤 공백을 지운 별명으로 등록한다", async () => {
     const store = createMemoryStore();
 

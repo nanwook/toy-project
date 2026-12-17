@@ -43,9 +43,9 @@ export function createMemoryStore(seed: ScoreRow[] = []): MemoryStore {
       if (store.failing === "read") throw new Error("network");
       return [...store.rows].sort(byRanking).slice(0, limit);
     },
-    async countBefore(score, createdAt) {
+    async countBefore(row) {
       if (store.failing === "read") throw new Error("network");
-      return store.rows.filter((r) => r.score > score || (r.score === score && r.createdAt < createdAt)).length;
+      return store.rows.filter((r) => byRanking(r, { ...row, nickname: "", rank: "C" }) < 0).length;
     },
     async countAll() {
       if (store.failing === "read") throw new Error("network");
@@ -56,5 +56,5 @@ export function createMemoryStore(seed: ScoreRow[] = []): MemoryStore {
 }
 
 function byRanking(a: ScoreRow, b: ScoreRow) {
-  return b.score - a.score || a.createdAt.localeCompare(b.createdAt);
+  return b.score - a.score || b.maxDifficulty - a.maxDifficulty || a.createdAt.localeCompare(b.createdAt);
 }
