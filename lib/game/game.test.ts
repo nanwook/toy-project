@@ -249,3 +249,68 @@ describe("클리어와 결과", () => {
     expect(result.sectionsReached).toBe(2);
   });
 });
+
+describe("편성에 따라 바뀌는 악보", () => {
+  /** Presses every note of the director-written chart on time until `stopAt` seconds. */
+  function playPerfectly(game: Game, stopAt: number) {
+    for (let t = 0; t < stopAt; t += 0.02) {
+      game.advance(t);
+      const next = game.chart.notes.find((n) => game.statusOf(n.id) === "pending" && Math.abs(n.time - t) < 0.01);
+      if (next) {
+        game.press(next.time);
+        if (next.kind === "hold") game.release(next.time + next.duration);
+      }
+    }
+  }
+
+  it("판 시작에는 아직 보이기 전의 노트까지 미리 써 둔다", () => {
+    const game = new Game();
+    expect(game.chart.notes.length).toBeGreaterThan(0);
+    expect(game.chart.notes[0].time).toBeGreaterThan(1.5);
+  });
+
+  it("악기가 합류하면 화면에 이미 나온 노트는 그대로 두고 그 뒤부터 더 빠르고 촘촘한 박자로 바뀐다", () => {
+    const game = new Game();
+    let joinedAt = -1;
+    for (let t = 0; t < 30 && (joinedAt < 0 || t < joinedAt + 4); t += 0.02) {
+      const events = game.advance(t);
+      const next = game.chart.notes.find((n) => game.statusOf(n.id) === "pending" && Math.abs(n.time - t) < 0.01);
+      if (next && game.stage < 3) events.push(...game.press(next.time));
+      if (joinedAt < 0 && events.some((e) => e.type === "stage")) joinedAt = t;
+    }
+    expect(game.stage).toBe(2);
+    const slow = game.chart.beats!.find((b) => b.stage === 1)!.length;
+    const jump = game.chart.beats!.find((b) => b.jump === "up")!;
+    expect(jump.time).toBeGreaterThanOrEqual(joinedAt + 1.7);
+    expect(jump.length).toBeLessThan(slow);
+    // Notes written for the earlier stage keep their ids and statuses.
+    game.chart.notes.forEach((n, i) => expect(n.id).toBe(i));
+  });
+
+  it("끝까지 모두 Perfect로 치면 3단계 클라이맥스를 지나 클리어한다", () => {
+    const game = new Game();
+    playPerfectly(game, 200);
+    game.advance(200);
+    expect(game.status).toBe("clear");
+    expect(game.maxStage).toBe(3);
+    expect(game.counts.miss).toBe(0);
+  });
+
+  it("Miss로 단계가 내려가면 이어지는 부분이 다시 느린 박자로 돌아온다", () => {
+    const game = new Game();
+    playPerfectly(game, 25);
+    expect(game.stage).toBeGreaterThanOrEqual(2);
+    const t = 25;
+    const pending = game.chart.notes.find((n) => game.statusOf(n.id) === "pending" && n.time > t)!;
+    const before = game.stage;
+    game.advance(pending.time + 0.13);
+    expect(game.stage).toBe(before - 1);
+    // Keep playing so the rewritten part is reached.
+    for (let u = pending.time + 0.14; u < pending.time + 4; u += 0.02) {
+      game.advance(u);
+      const next = game.chart.notes.find((n) => game.statusOf(n.id) === "pending" && Math.abs(n.time - u) < 0.01);
+      if (next && next.kind === "tap" && game.combo < 5) game.press(next.time);
+    }
+    expect(game.chart.beats!.some((b) => b.jump === "down")).toBe(true);
+  });
+});

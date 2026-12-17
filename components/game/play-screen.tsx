@@ -6,6 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState }
 import { Button } from "@/components/ui/button";
 
 import type { CanonAudio } from "@/lib/audio/canon-audio";
+import { beatAt } from "@/lib/game/chart";
 import { CHANCES, COMBO_PER_STAGE, Game, MAX_STAGE, type GameEvent, type GameResult, type Judgment } from "@/lib/game/game";
 import { cn } from "@/lib/utils";
 
@@ -42,6 +43,7 @@ export function PlayScreen({ audio, onFinish }: Props) {
   const countdownTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const nextId = useRef(0);
   const finished = useRef(false);
+  const lastHeat = useRef(0);
   const onFinishRef = useRef(onFinish);
 
   useLayoutEffect(() => {
@@ -78,7 +80,7 @@ export function PlayScreen({ audio, onFinish }: Props) {
         } else {
           if (note.kind === "tap") {
             const instrument = game.chart.sections[note.section].instrument;
-            audio.playTap(instrument === "drums" ? "drums" : "cello", note.step);
+            audio.playTap(instrument, note.step, note.degree);
           } else {
             audio.stopHold();
           }
@@ -149,16 +151,26 @@ export function PlayScreen({ audio, onFinish }: Props) {
   }
 
   // Keep the latest handlers reachable from listeners registered once.
-  const handlers = useRef({ press, release, handleEvents, pauseGame });
+  function announceHeat(heat: number) {
+    setToast({ id: nextId.current++, text: `난이도 UP! Lv.${heat + 1}`, down: false });
+  }
+
+  const handlers = useRef({ press, release, handleEvents, pauseGame, announceHeat });
   useLayoutEffect(() => {
-    handlers.current = { press, release, handleEvents, pauseGame };
+    handlers.current = { press, release, handleEvents, pauseGame, announceHeat };
   });
 
   useEffect(() => {
     audio.start(game.chart, () => game.stage);
     let raf = 0;
     const loop = () => {
-      handlers.current.handleEvents(game.advance(audio.songTime()));
+      const songTime = audio.songTime();
+      handlers.current.handleEvents(game.advance(songTime));
+      const heat = beatAt(game.chart, songTime)?.heat ?? 0;
+      if (heat > lastHeat.current && songTime > 0) {
+        lastHeat.current = heat;
+        handlers.current.announceHeat(heat);
+      }
       rerender();
       if (game.status === "playing") raf = requestAnimationFrame(loop);
     };
@@ -202,7 +214,9 @@ export function PlayScreen({ audio, onFinish }: Props) {
   const yAt = (time: number) => ringY - ((time - now) / LEAD) * ringY;
   const danger = game.stage === 1 && game.chances < CHANCES;
   // 1 on each beat, easing to 0 before the next; drives the ring glow and equalizer.
-  const beatPhase = (((((now - section.start) * section.bpm) / 60) % 1) + 1) % 1;
+  const beat = beatAt(game.chart, now);
+  const heat = beat?.heat ?? 0;
+  const beatPhase = beat ? Math.min(Math.max((now - beat.time) / beat.length, 0), 1) % 1 : 0;
   const beatPulse = (1 - beatPhase) ** 4;
   const surfaceVars = { "--pulse": beatPulse.toFixed(3), "--t": now.toFixed(3) } as React.CSSProperties;
 
@@ -221,7 +235,7 @@ export function PlayScreen({ audio, onFinish }: Props) {
       <div className="flex items-start gap-3">
         <div>
           <div className="text-xs text-muted-foreground" data-testid="section-label">
-            구간 {sectionIndex + 1} · {instrumentLabel(section.instrument)}
+            구간 {sectionIndex + 1} · {instrumentLabel(section.instrument)} · 난이도 {heat + 1}
           </div>
           <div className="neon-display mt-1 text-[30px] leading-none tabular-nums" data-testid="score">
             {game.score.toLocaleString("ko-KR")}

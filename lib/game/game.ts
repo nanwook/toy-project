@@ -1,4 +1,4 @@
-import { createChart, type Chart, type Note } from "./chart";
+import { ChartDirector, JUMP_AHEAD, WRITE_AHEAD, type Chart, type Note } from "./chart";
 
 export type Judgment = "perfect" | "good" | "miss";
 export type GameStatus = "playing" | "gameOver" | "clear";
@@ -27,8 +27,8 @@ export interface GameResult {
 }
 
 /** Seconds either side of the note time. */
-export const PERFECT_WINDOW = 0.07;
-export const GOOD_WINDOW = 0.14;
+export const PERFECT_WINDOW = 0.06;
+export const GOOD_WINDOW = 0.12;
 export const COMBO_PER_STAGE = 8;
 export const MAX_STAGE = 3;
 export const CHANCES = 3;
@@ -55,10 +55,23 @@ export class Game {
   private noteStatus: NoteStatus[];
   private holding: { note: Note; head: Judgment } | null = null;
   private endTime = 0;
+  private director: ChartDirector | null = null;
+  /** Set when the stage changed; the unseen part of the chart is rewritten once the input is settled. */
+  private rewritePending = false;
 
-  constructor(chart: Chart = createChart()) {
-    this.chart = chart;
-    this.noteStatus = chart.notes.map(() => "pending");
+  /**
+   * A hand-made chart plays as written. A director writes the chart as the song goes on,
+   * rearranging the part that has not appeared yet whenever the stage changes.
+   */
+  constructor(source: Chart | ChartDirector = new ChartDirector()) {
+    if (source instanceof ChartDirector) {
+      this.director = source;
+      this.chart = source.chart;
+      source.extend(WRITE_AHEAD, this.stage);
+    } else {
+      this.chart = source;
+    }
+    this.noteStatus = this.chart.notes.map(() => "pending");
   }
 
   statusOf(noteId: number): NoteStatus {
@@ -77,9 +90,13 @@ export class Game {
 
   press(time: number): GameEvent[] {
     if (this.status !== "playing" || this.holding) return [];
-    const note = this.chart.notes.find(
-      (n) => this.noteStatus[n.id] === "pending" && Math.abs(n.time - time) <= GOOD_WINDOW
-    );
+    // Busy passages put notes closer together than the window, so take the nearest one.
+    let note: Note | undefined;
+    for (const n of this.chart.notes) {
+      if (this.noteStatus[n.id] !== "pending") continue;
+      const offset = Math.abs(n.time - time);
+      if (offset <= GOOD_WINDOW && (!note || offset < Math.abs(note.time - time))) note = n;
+    }
     if (!note) return [];
     const judgment = gradeOffset(time - note.time);
     if (note.kind === "hold") {
@@ -87,7 +104,7 @@ export class Game {
       this.holding = { note, head: judgment };
       return [{ type: "holdStart", noteId: note.id }];
     }
-    return this.judge(note, judgment, time);
+    return this.settle(this.judge(note, judgment, time), time);
   }
 
   release(time: number): GameEvent[] {
@@ -95,15 +112,20 @@ export class Game {
     const { note, head } = this.holding;
     this.holding = null;
     const offset = time - (note.time + note.duration);
-    if (Math.abs(offset) > GOOD_WINDOW) return this.judge(note, "miss", time);
+    if (Math.abs(offset) > GOOD_WINDOW) return this.settle(this.judge(note, "miss", time), time);
     const tail = gradeOffset(offset);
-    return this.judge(note, head === "perfect" && tail === "perfect" ? "perfect" : "good", time);
+    const judgment = head === "perfect" && tail === "perfect" ? "perfect" : "good";
+    return this.settle(this.judge(note, judgment, time), time);
   }
 
   advance(time: number): GameEvent[] {
     if (this.status !== "playing") return [];
     const events: GameEvent[] = [];
-    for (const note of this.chart.notes) {
+    if (this.director) {
+      this.director.extend(time + WRITE_AHEAD, this.stage);
+      this.syncStatus();
+    }
+    for (const note of [...this.chart.notes]) {
       const status = this.noteStatus[note.id];
       const overdue =
         (status === "pending" && time - note.time > GOOD_WINDOW) ||
@@ -113,6 +135,7 @@ export class Game {
       events.push(...this.judge(note, "miss", time));
       if (this.status !== "playing") return events;
     }
+    this.settle(events, time);
     const unresolved = this.noteStatus.some((s) => s === "pending" || s === "holding");
     if (!unresolved && time >= this.chart.end) {
       this.status = "clear";
@@ -139,6 +162,26 @@ export class Game {
         status === "clear" ? this.chart.sections.length : this.sectionAt(this.endTime) + 1,
       rank: status === "gameOver" ? "C" : rankFor(perfect, good, total),
     };
+  }
+
+  /** Rewrites the unseen part of the chart if the stage changed while judging. */
+  private settle(events: GameEvent[], time: number): GameEvent[] {
+    if (!this.rewritePending || !this.director) return events;
+    this.rewritePending = false;
+    const touched = this.chart.notes
+      .filter((n) => this.noteStatus[n.id] !== "pending")
+      .reduce((latest, n) => Math.max(latest, n.time + n.duration), -Infinity);
+    this.director.rewind(time + JUMP_AHEAD, touched);
+    this.syncStatus();
+    this.director.extend(time + WRITE_AHEAD, this.stage);
+    this.syncStatus();
+    return events;
+  }
+
+  private syncStatus() {
+    const { length } = this.chart.notes;
+    this.noteStatus.length = Math.min(this.noteStatus.length, length);
+    while (this.noteStatus.length < length) this.noteStatus.push("pending");
   }
 
   private judge(note: Note, judgment: Judgment, time: number): GameEvent[] {
@@ -176,6 +219,7 @@ export class Game {
     const from = this.stage;
     this.stage = to;
     this.stageCombo = 0;
+    this.rewritePending = true;
     this.maxStage = Math.max(this.maxStage, to);
     // Every arrival at a new stage, up or down, refills the chances used only at stage 1.
     this.chances = CHANCES;

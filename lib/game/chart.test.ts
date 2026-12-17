@@ -1,39 +1,133 @@
 import { describe, expect, it } from "vitest";
 
-import { createChart } from "@/lib/game/chart";
+import { ChartDirector, beatAt, type Chart } from "@/lib/game/chart";
+
+/** Writes the whole song as if the band stayed at one stage the entire time. */
+function wholeSong(stage: number): Chart {
+  const director = new ChartDirector();
+  director.extend(Infinity, stage);
+  return director.chart;
+}
 
 describe("곡 악보", () => {
-  const chart = createChart();
-
-  it("구간 1 첼로 80BPM 탭, 구간 2 드럼 95BPM 탭, 구간 3 바이올린 110BPM 홀드로 구성된다", () => {
-    expect(
-      chart.sections.map(({ instrument, bpm, kind }) => ({ instrument, bpm, kind }))
-    ).toEqual([
-      { instrument: "cello", bpm: 80, kind: "tap" },
-      { instrument: "drums", bpm: 95, kind: "tap" },
-      { instrument: "violin", bpm: 110, kind: "hold" },
+  it("구간 1 첼로, 구간 2 드럼, 구간 3 바이올린 순서로 이어지고 구간마다 템포가 오른다", () => {
+    const chart = wholeSong(1);
+    expect(chart.sections.map(({ instrument, kind }) => ({ instrument, kind }))).toEqual([
+      { instrument: "cello", kind: "tap" },
+      { instrument: "drums", kind: "tap" },
+      { instrument: "violin", kind: "hold" },
     ]);
+    const [a, b, c] = chart.sections.map((s) => s.bpm);
+    expect(a).toBeLessThan(b);
+    expect(b).toBeLessThan(c);
   });
 
-  it("각 구간의 노트는 그 구간의 입력 방식만 쓰고 구간 시간 안에 놓인다", () => {
-    for (const note of chart.notes) {
-      const section = chart.sections[note.section];
-      expect(note.kind).toBe(section.kind);
-      expect(note.time).toBeGreaterThanOrEqual(section.start);
-      expect(note.time + note.duration).toBeLessThanOrEqual(section.end);
+  it("각 구간의 노트는 그 구간 시간 안에 놓이고, 구간 3에는 홀드가 나온다", () => {
+    for (const stage of [1, 2, 3]) {
+      const chart = wholeSong(stage);
+      for (const note of chart.notes) {
+        const section = chart.sections[note.section];
+        expect(note.time).toBeGreaterThanOrEqual(section.start);
+        expect(note.time + note.duration).toBeLessThanOrEqual(section.end);
+      }
+      expect(new Set(chart.notes.map((n) => n.section))).toEqual(new Set([0, 1, 2]));
+      const holds = chart.notes.filter((n) => n.kind === "hold");
+      expect(holds.length).toBeGreaterThan(0);
+      expect(holds.every((n) => n.section === 2)).toBe(true);
     }
-    expect(new Set(chart.notes.map((n) => n.section))).toEqual(new Set([0, 1, 2]));
   });
 
-  it("클리어까지 걸리는 시간은 1–2분이다", () => {
-    expect(chart.end).toBeGreaterThanOrEqual(60);
-    expect(chart.end).toBeLessThanOrEqual(120);
-  });
-
-  it("노트는 시간 순서로 겹치지 않고 이어진다", () => {
-    for (let i = 1; i < chart.notes.length; i++) {
-      const prev = chart.notes[i - 1];
-      expect(chart.notes[i].time).toBeGreaterThan(prev.time + prev.duration);
+  it("어느 편성으로 연주해도 한 판은 1분 30초이고 구간은 30초씩이다", () => {
+    for (const stage of [1, 2, 3]) {
+      const chart = wholeSong(stage);
+      // 2s lead-in + 90s of music + 1s outro, give or take the last two-beat cell.
+      expect(chart.end).toBeGreaterThanOrEqual(93);
+      expect(chart.end).toBeLessThanOrEqual(95.5);
+      // Sections change on the first two-beat cell at or after the 30-second mark.
+      expect(chart.sections[1].start).toBeGreaterThanOrEqual(32);
+      expect(chart.sections[1].start).toBeLessThan(34.5);
+      expect(chart.sections[2].start).toBeGreaterThanOrEqual(62);
+      expect(chart.sections[2].start).toBeLessThan(64.5);
     }
+  });
+
+  it("15초마다 난이도가 한 단계씩 올라 점점 어려워진다", () => {
+    const chart = wholeSong(1);
+    const heats = [...new Set(chart.beats!.map((b) => b.heat))];
+    expect(heats).toEqual([0, 1, 2, 3, 4, 5]);
+    chart.beats!.forEach((b, i) => i > 0 && expect(b.heat).toBeGreaterThanOrEqual(chart.beats![i - 1].heat));
+    // Notes per second climb from the first step to the last.
+    const density = (heat: number) => {
+      const beats = chart.beats!.filter((b) => b.heat === heat);
+      const from = beats[0].time;
+      const to = beats.at(-1)!.time + beats.at(-1)!.length;
+      return chart.notes.filter((n) => n.time >= from && n.time < to).length / (to - from);
+    };
+    expect(density(5)).toBeGreaterThan(density(3));
+    expect(density(3)).toBeGreaterThan(density(1));
+    expect(density(1)).toBeGreaterThan(density(0) * 0.9);
+  });
+
+  it("노트는 시간 순서로 이어지고, 홀드가 끝난 뒤 다음 노트까지 누를 틈이 있다", () => {
+    for (const stage of [1, 2, 3]) {
+      const { notes } = wholeSong(stage);
+      for (let i = 1; i < notes.length; i++) {
+        const prev = notes[i - 1];
+        expect(notes[i].time - (prev.time + prev.duration)).toBeGreaterThan(0.09);
+      }
+    }
+  });
+
+  it("악기가 늘어날수록 같은 곡이 더 빠르고 더 촘촘한 박자로 연주된다", () => {
+    const [one, two, three] = [1, 2, 3].map(wholeSong);
+    expect(one.notes.length).toBeLessThan(two.notes.length);
+    expect(two.notes.length).toBeLessThan(three.notes.length);
+    // Sixteenth-note flurries pile up toward the climax.
+    const sixteenth = (c: Chart) => c.notes.filter((n) => n.degree === 2 || n.degree === 3).length;
+    expect(sixteenth(one)).toBeLessThan(sixteenth(two));
+    expect(sixteenth(two)).toBeLessThan(sixteenth(three));
+  });
+
+  it("같은 구간 안에서도 박자 패턴이 계속 바뀐다", () => {
+    const { notes } = wholeSong(1);
+    const cello = notes.filter((n) => n.section === 0);
+    const gaps = new Set(cello.slice(1).map((n, i) => (n.time - cello[i].time).toFixed(3)));
+    expect(gaps.size).toBeGreaterThan(2);
+  });
+
+  it("편성이 바뀌면 아직 보이지 않는 부분만 다시 쓰고, 합류한 박에서 더 빠른 부분으로 건너뛴다", () => {
+    const director = new ChartDirector();
+    director.extend(10, 1);
+    const before = director.chart.notes.filter((n) => n.time < 6).map((n) => n.id);
+    const slowBeat = director.chart.beats!.find((b) => b.time >= 6)!.length;
+
+    expect(director.rewind(6)).toBe(true);
+    director.extend(12, 2);
+
+    const { beats, notes } = director.chart;
+    expect(notes.filter((n) => n.time < 6).map((n) => n.id)).toEqual(before);
+    const jump = beats!.filter((b) => b.jump);
+    expect(jump).toHaveLength(1);
+    expect(jump[0]).toMatchObject({ jump: "up", stage: 2 });
+    expect(jump[0].time).toBeGreaterThanOrEqual(6);
+    expect(jump[0].length).toBeLessThan(slowBeat);
+    // The ground bass carries on from where it was instead of restarting.
+    beats!.forEach((b, i) => expect(b.chord).toBe(i % 8));
+    notes.forEach((n, i) => expect(n.id).toBe(i));
+  });
+
+  it("보호할 시각을 넘겨주면 이미 판정한 노트는 지우지 않는다", () => {
+    const director = new ChartDirector();
+    director.extend(10, 1);
+    const kept = director.chart.notes.filter((n) => n.time < 8).length;
+    director.rewind(5, 8);
+    expect(director.chart.notes.length).toBeGreaterThanOrEqual(kept);
+  });
+
+  it("beatAt은 지금 흐르는 박을 돌려준다", () => {
+    const chart = wholeSong(1);
+    const beat = chart.beats![5];
+    expect(beatAt(chart, beat.time + beat.length / 2)).toBe(beat);
+    expect(beatAt(chart, 0)).toBe(chart.beats![0]);
   });
 });
