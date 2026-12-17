@@ -23,6 +23,12 @@ export function getDefaultStore(): ScoreStore {
   if (!cache.__canonScoreStore) {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    if (!url || !key) {
+      console.warn(
+        "[scoreboard] NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY is not set. " +
+          "Copy .env.example to .env.local, fill in the values and restart `next dev`.",
+      );
+    }
     cache.__canonScoreStore = url && key ? createSupabaseStore(url, key) : offlineStore;
   }
   return cache.__canonScoreStore;
