@@ -28,23 +28,25 @@ export function CanonGame() {
   }
 
   return (
-    <main className="mx-auto flex h-dvh w-full max-w-md flex-col px-4 py-4">
-      {screen.name === "start" && <StartScreen onStart={play} />}
-      {screen.name === "play" && audio && (
-        <PlayScreen
-          key={screen.round}
-          audio={audio}
-          onFinish={(result) => setScreen({ name: "result", result, round: screen.round })}
-        />
-      )}
-      {screen.name === "result" && (
-        <ResultScreen
-          result={screen.result}
-          totalSections={TOTAL_SECTIONS}
-          onRetry={play}
-          onHome={() => setScreen({ name: "start" })}
-        />
-      )}
-    </main>
+    <div className="game-neon flex min-h-dvh flex-1 flex-col">
+      <main className="mx-auto flex h-dvh w-full max-w-md flex-col px-4 py-4">
+        {screen.name === "start" && <StartScreen onStart={play} />}
+        {screen.name === "play" && audio && (
+          <PlayScreen
+            key={screen.round}
+            audio={audio}
+            onFinish={(result) => setScreen({ name: "result", result, round: screen.round })}
+          />
+        )}
+        {screen.name === "result" && (
+          <ResultScreen
+            result={screen.result}
+            totalSections={TOTAL_SECTIONS}
+            onRetry={play}
+            onHome={() => setScreen({ name: "start" })}
+          />
+        )}
+      </main>
+    </div>
   );
 }

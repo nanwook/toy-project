@@ -12,17 +12,19 @@ export function StartScreen({ onStart }: { onStart: () => void }) {
     <div className="flex flex-1 flex-col gap-4">
       <div className="flex flex-1 flex-col justify-center gap-6 py-6">
         <div className="flex flex-col items-start gap-3">
-          <Badge variant="secondary">캐논 변주곡 · 약 1분</Badge>
-          <h1 className="font-heading text-4xl leading-tight font-bold tracking-tight">
+          <Badge variant="outline" className="rounded-sm border-(--neon-3) bg-transparent font-extrabold tracking-wider text-(--neon-3) shadow-[0_0_10px_rgb(61_245_255/0.35)]">
+            캐논 변주곡 · 약 1분
+          </Badge>
+          <h1 className="neon-display text-4xl leading-tight [text-shadow:0_0_24px_rgb(255_61_154/0.5)]">
             버튼 하나로
             <br />
-            캐논을 연주하세요
+            <span className="text-(--neon-2)">캐논</span>을 연주하세요
           </h1>
         </div>
         <ul className="flex flex-col gap-2.5">
           {HOW_TO.map(({ icon, text }) => (
             <li key={icon} className="flex items-center gap-3 text-[15px]">
-              <span className="grid size-9 flex-none place-items-center rounded-xl bg-muted text-lg">
+              <span className="grid size-9 flex-none place-items-center rounded-lg border bg-card text-lg text-(--neon-3)">
                 {icon}
               </span>
               <span>{text}</span>
@@ -34,7 +36,7 @@ export function StartScreen({ onStart }: { onStart: () => void }) {
         </p>
       </div>
       <div className="flex flex-col gap-2">
-        <Button size="lg" className="h-14 text-lg font-semibold" onClick={onStart}>
+        <Button size="lg" className="neon-cta h-14 text-lg font-semibold text-white" onClick={onStart}>
           시작하기
         </Button>
         <p className="text-center text-sm text-muted-foreground">

@@ -9,6 +9,7 @@ import type { CanonAudio } from "@/lib/audio/canon-audio";
 import { CHANCES, COMBO_PER_STAGE, Game, MAX_STAGE, type GameEvent, type GameResult, type Judgment } from "@/lib/game/game";
 import { cn } from "@/lib/utils";
 
+import { InstrumentIcon } from "./instrument-icon";
 import { INSTRUMENTS, instrumentLabel } from "./instruments";
 
 /** Seconds a note takes to fall from the top of the lane to the ring. */
@@ -193,20 +194,26 @@ export function PlayScreen({ audio, onFinish }: Props) {
     };
   }, [audio, game]);
 
+
   const now = audio.songTime();
   const sectionIndex = game.sectionAt(now);
   const section = game.chart.sections[sectionIndex];
   const ringY = laneHeight - RING_OFFSET;
   const yAt = (time: number) => ringY - ((time - now) / LEAD) * ringY;
   const danger = game.stage === 1 && game.chances < CHANCES;
+  // 1 on each beat, easing to 0 before the next; drives the ring glow and equalizer.
+  const beatPhase = (((((now - section.start) * section.bpm) / 60) % 1) + 1) % 1;
+  const beatPulse = (1 - beatPhase) ** 4;
+  const surfaceVars = { "--pulse": beatPulse.toFixed(3), "--t": now.toFixed(3) } as React.CSSProperties;
 
   return (
-    <div className="relative flex flex-1 flex-col gap-3">
+    <div className="relative flex flex-1 flex-col gap-3" data-section={sectionIndex} style={surfaceVars}>
       <div className="flex gap-1.5" aria-label={`구간 ${sectionIndex + 1}/${game.chart.sections.length}`}>
         {game.chart.sections.map((s, i) => (
           <span
             key={s.instrument}
-            className={cn("h-1 flex-1 rounded-full bg-muted", i < sectionIndex && "bg-chart-2", i === sectionIndex && "bg-primary")}
+            className="neon-progress h-1.5 flex-1"
+            data-state={i < sectionIndex ? "done" : i === sectionIndex ? "now" : "next"}
           />
         ))}
       </div>
@@ -216,13 +223,17 @@ export function PlayScreen({ audio, onFinish }: Props) {
           <div className="text-xs text-muted-foreground" data-testid="section-label">
             구간 {sectionIndex + 1} · {instrumentLabel(section.instrument)}
           </div>
-          <div className="text-[28px] leading-none font-bold tabular-nums" data-testid="score">
+          <div className="neon-display mt-1 text-[30px] leading-none tabular-nums" data-testid="score">
             {game.score.toLocaleString("ko-KR")}
           </div>
         </div>
         <div className="ml-auto text-right">
           <div className="text-xs text-muted-foreground">콤보</div>
-          <div key={game.combo} className={cn("text-[22px] leading-none font-bold tabular-nums", game.combo > 0 && "game-bump")} data-testid="combo">
+          <div
+            key={game.combo}
+            className={cn("neon-display neon-text mt-1 text-[30px] leading-none tabular-nums", game.combo > 0 && "game-bump")}
+            data-testid="combo"
+          >
             {game.combo}
           </div>
         </div>
@@ -239,31 +250,30 @@ export function PlayScreen({ audio, onFinish }: Props) {
             <div
               key={`${inst.id}-${pulse?.index === i ? pulse.id : 0}`}
               data-on={on}
+              data-instrument={inst.id}
               className={cn(
-                "relative flex-1 rounded-xl border bg-background py-2 text-center text-[13px] font-semibold transition-[opacity,color] duration-200",
-                on ? "bg-card text-foreground" : "text-muted-foreground opacity-45 grayscale",
-                mine && "border-primary ring-2 ring-primary/25",
+                "neon-inst relative flex flex-1 flex-col items-center gap-0.5 border py-2 text-center text-[13px] font-semibold transition-[opacity,color,box-shadow,border-color] duration-200",
                 pulse?.index === i && "game-pulse"
               )}
             >
               {mine && (
-                <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-full bg-primary px-1.5 text-[10px] whitespace-nowrap text-primary-foreground">
+                <span className="neon-inst-tag absolute -top-2.5 left-1/2 -translate-x-1/2 px-1.5 text-[10px] whitespace-nowrap">
                   내 파트
                 </span>
               )}
-              <span className="block text-xl">{inst.emoji}</span>
+              <InstrumentIcon id={inst.id} className="size-6.5" />
               {inst.label}
             </div>
           );
         })}
       </div>
 
-      <div className="flex min-h-[22px] items-center justify-center gap-2 text-[13px]" data-testid="stage-status">
+      <div className="neon-status flex min-h-[22px] items-center justify-center gap-2 text-[13px]" data-danger={danger} data-testid="stage-status">
         {game.stage === 1 ? (
           <>
-            <span className="text-muted-foreground">남은 기회</span>
+            <span className={danger ? "font-extrabold text-destructive" : "text-muted-foreground"}>남은 기회</span>
             {Array.from({ length: CHANCES }, (_, i) => (
-              <span key={i} className={cn("size-2.5 rounded-full", i < game.chances ? "bg-destructive" : "bg-muted")} />
+              <span key={i} className="neon-chance" data-left={i < game.chances} />
             ))}
           </>
         ) : (
@@ -282,13 +292,31 @@ export function PlayScreen({ audio, onFinish }: Props) {
           press();
         }}
         className={cn(
-          "relative min-h-[300px] flex-1 cursor-pointer touch-none overflow-hidden rounded-3xl bg-muted select-none",
-          danger && "ring-3 ring-destructive/60 ring-inset",
+          "neon-lane relative min-h-[300px] flex-1 cursor-pointer touch-none overflow-hidden select-none",
           shakeId > 0 && "game-shake"
         )}
+        data-danger={danger}
         data-testid="lane"
       >
-        <div className="absolute inset-y-0 left-1/2 w-22 -translate-x-1/2 bg-foreground/5" />
+        <div className="neon-floor pointer-events-none absolute" />
+        <div className="neon-sun pointer-events-none absolute" data-on={game.stage >= 2} />
+        {INSTRUMENTS.map((inst, i) => (
+          <div key={inst.id}>
+            <div
+              className="neon-eq pointer-events-none absolute"
+              data-instrument={inst.id}
+              data-on={i < game.stage}
+              style={{ left: 14 + i * 20, "--level": "32%" } as React.CSSProperties}
+            />
+            <div
+              className="neon-eq pointer-events-none absolute"
+              data-instrument={inst.id}
+              data-on={i < game.stage}
+              style={{ right: 14 + (2 - i) * 20, "--level": "24%" } as React.CSSProperties}
+            />
+          </div>
+        ))}
+        <div className="neon-track absolute inset-y-0 left-1/2 w-22 -translate-x-1/2" />
         {game.chart.notes.map((note) => {
           const status = game.statusOf(note.id);
           if (status === "hit") return null;
@@ -298,7 +326,7 @@ export function PlayScreen({ audio, onFinish }: Props) {
             return (
               <div
                 key={note.id}
-                className={cn("absolute left-1/2 size-16 -translate-1/2 rounded-full bg-primary shadow-[0_2px_0] shadow-foreground/25", status === "missed" && "opacity-25")}
+                className={cn("neon-note absolute left-1/2 size-16 -translate-1/2 rounded-full", status === "missed" && "opacity-25")}
                 style={{ top: head }}
               />
             );
@@ -312,19 +340,21 @@ export function PlayScreen({ audio, onFinish }: Props) {
           return (
             <div key={note.id}>
               <div
-                className={cn("absolute left-1/2 w-10 -translate-x-1/2 rounded-full", holding ? "bg-primary/75" : "bg-primary/40")}
+                className="neon-hold absolute left-1/2 w-10 -translate-x-1/2"
+                data-holding={holding}
                 style={{ top, height: Math.max(bottom - top, 0) }}
               />
-              {!holding && <div className="absolute left-1/2 size-16 -translate-1/2 rounded-full bg-primary" style={{ top: head }} />}
-              <div className="absolute left-1/2 size-11 -translate-1/2 rounded-full bg-primary opacity-90" style={{ top: tail }} />
+              {!holding && <div className="neon-note absolute left-1/2 size-16 -translate-1/2 rounded-full" style={{ top: head }} />}
+              <div className="neon-note absolute left-1/2 size-11 -translate-1/2 rounded-full opacity-90" style={{ top: tail }} />
             </div>
           );
         })}
         <div
           className={cn(
-            "absolute left-1/2 size-24 -translate-1/2 rounded-full border-3 border-foreground/80 transition-transform duration-75",
-            pressed && "scale-90 border-primary bg-primary/25"
+            "neon-ring absolute left-1/2 size-24 -translate-1/2 rounded-full transition-transform duration-75",
+            pressed && "scale-90"
           )}
+          data-pressed={pressed}
           style={{ top: ringY }}
         />
         {effects.map((fx) => {
@@ -336,7 +366,7 @@ export function PlayScreen({ audio, onFinish }: Props) {
             return (
               <div
                 key={fx.id}
-                className="game-spark pointer-events-none absolute left-1/2 size-2.5 rounded-full bg-primary"
+                className="game-spark pointer-events-none absolute left-1/2 size-2.5 rounded-full bg-primary shadow-[0_0_8px_var(--primary)]"
                 style={{ top: ringY, "--dx": `${Math.cos(fx.angle ?? 0) * r}px`, "--dy": `${Math.sin(fx.angle ?? 0) * r}px` } as React.CSSProperties}
               />
             );
@@ -346,7 +376,7 @@ export function PlayScreen({ audio, onFinish }: Props) {
               key={fx.id}
               className={cn(
                 "game-ring pointer-events-none absolute left-1/2 size-24 rounded-full",
-                fx.kind === "ring-perfect" ? "border-6 border-primary" : "border-4 border-foreground"
+                fx.kind === "ring-perfect" ? "border-6 border-primary shadow-[0_0_16px_var(--primary)]" : "border-3 border-(--neon-3) opacity-70"
               )}
               style={{ top: ringY }}
             />
@@ -355,12 +385,9 @@ export function PlayScreen({ audio, onFinish }: Props) {
         {judge && (
           <div
             key={judge.id}
-            className={cn(
-              "game-judge pointer-events-none absolute left-1/2 text-[26px] font-extrabold tracking-wide",
-              judge.judgment === "perfect" && "text-primary",
-              judge.judgment === "miss" && "text-destructive"
-            )}
-            style={{ top: ringY - 80 }}
+            className="game-judge neon-judge pointer-events-none absolute left-1/2 text-[32px] whitespace-nowrap"
+            data-judgment={judge.judgment}
+            style={{ top: ringY - 84 }}
             data-testid="judgment"
           >
             {judge.judgment.toUpperCase()}
@@ -369,10 +396,8 @@ export function PlayScreen({ audio, onFinish }: Props) {
         {toast && (
           <div
             key={toast.id}
-            className={cn(
-              "game-toast pointer-events-none absolute top-[18%] left-1/2 rounded-full px-3 py-1.5 text-[13px] font-bold whitespace-nowrap",
-              toast.down ? "bg-destructive text-white" : "bg-foreground text-background"
-            )}
+            className="game-toast neon-toast pointer-events-none absolute top-[16%] left-1/2 px-3.5 py-1.5 text-sm font-extrabold whitespace-nowrap"
+            data-down={toast.down}
           >
             {toast.text}
           </div>
@@ -387,10 +412,9 @@ export function PlayScreen({ audio, onFinish }: Props) {
           press();
         }}
         onKeyDown={(e) => e.preventDefault()}
-        className={cn(
-          "grid h-24 w-full flex-none cursor-pointer touch-none place-items-center rounded-3xl bg-foreground text-base font-bold text-background transition-[transform,background-color] duration-75 select-none",
-          pressed && "scale-[0.97] bg-primary text-primary-foreground"
-        )}
+        className="neon-pad grid h-24 w-full flex-none cursor-pointer touch-none place-items-center text-[17px] font-extrabold transition-[transform,background-color,box-shadow] duration-75 select-none"
+        data-pressed={pressed}
+        data-danger={danger}
       >
         <span>
           누르기
@@ -407,7 +431,7 @@ export function PlayScreen({ audio, onFinish }: Props) {
             press();
           }}
           className={cn(
-            "absolute inset-0 z-10 flex cursor-pointer touch-none flex-col items-center justify-center gap-2 rounded-3xl select-none",
+            "absolute inset-0 z-10 flex cursor-pointer touch-none flex-col items-center justify-center gap-2 rounded-2xl select-none",
             // Stay see-through during the countdown so the player can watch the notes come back.
             pause === "paused" ? "bg-background/85 backdrop-blur-sm" : "bg-background/30"
           )}
@@ -415,11 +439,11 @@ export function PlayScreen({ audio, onFinish }: Props) {
         >
           {pause === "paused" ? (
             <>
-              <div className="font-heading text-3xl font-bold">일시정지</div>
+              <div className="neon-display neon-text text-3xl">일시정지</div>
               <p className="text-muted-foreground">버튼을 누르면 이어서 연주해요</p>
             </>
           ) : (
-            <div key={pause} className="game-bump text-7xl font-extrabold tabular-nums">
+            <div key={pause} className="game-bump neon-display neon-text text-7xl tabular-nums">
               {pause}
             </div>
           )}

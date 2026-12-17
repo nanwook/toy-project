@@ -135,8 +135,8 @@
   .game-judge { transform: translate(-50%, -50%); animation: game-pop 0.25s ease-out, game-fade 0.5s 0.35s ease-in forwards; }
   .game-toast { transform: translateX(-50%); animation: game-fade 0.5s 0.9s ease-in forwards; }
   .game-flash { animation: game-flash 0.3s ease-out forwards; }
-  .game-flash.flash-perfect { background: radial-gradient(circle at 50% 85%, color-mix(in oklch, var(--primary) 45%, transparent), transparent 60%); }
-  .game-flash.flash-miss { background: color-mix(in oklch, var(--destructive) 25%, transparent); }
+  .game-flash.flash-perfect { background: radial-gradient(circle at 50% 88%, color-mix(in oklch, var(--primary) 55%, transparent), transparent 62%); }
+  .game-flash.flash-miss { background: color-mix(in oklch, var(--destructive) 30%, transparent); }
   .game-bump { animation: game-bump 0.2s ease-out; }
   .game-shake { animation: game-shake 0.3s; }
   .game-pulse { animation: game-pulse 0.5s ease-out; }
@@ -168,4 +168,183 @@
 @keyframes game-pulse {
   from { transform: scale(1.12); box-shadow: 0 0 0 6px color-mix(in oklch, var(--primary) 30%, transparent); }
   to { transform: scale(1); }
+}
+
+/*
+ * Neon arcade game surface (docs/specs/canon-one-button-play).
+ * The game always renders dark with its own palette, so the shadcn semantic
+ * tokens are re-pointed inside .game-neon; Button, Card and Badge keep working
+ * unchanged. --primary follows the current section's neon on the play screen.
+ */
+.game-neon {
+  --neon-1: #ffb347;
+  --neon-2: #ff3d9a;
+  --neon-3: #3df5ff;
+  --neon: var(--neon-2);
+  --background: #07061a;
+  --foreground: #eef0ff;
+  --card: #110f2e;
+  --card-foreground: #eef0ff;
+  --popover: #110f2e;
+  --popover-foreground: #eef0ff;
+  --primary: var(--neon);
+  --primary-foreground: #07061a;
+  --secondary: #1a1840;
+  --secondary-foreground: #eef0ff;
+  --muted: #1a1840;
+  --muted-foreground: #8b8fc0;
+  --accent: #1a1840;
+  --accent-foreground: #eef0ff;
+  --destructive: #ff3b5c;
+  --border: #2a2760;
+  --input: #2a2760;
+  --ring: var(--neon-3);
+  --font-display: "Arial Black", "Segoe UI Black", "Helvetica Neue", Impact, var(--font-sans), sans-serif;
+  color-scheme: dark;
+  background: radial-gradient(100% 50% at 50% 100%, #1c0f44 0%, #07061a 70%) fixed, #07061a;
+  color: var(--foreground);
+}
+.game-neon [data-section="0"] { --neon: var(--neon-1); --primary: var(--neon-1); }
+.game-neon [data-section="1"] { --neon: var(--neon-2); --primary: var(--neon-2); }
+.game-neon [data-section="2"] { --neon: var(--neon-3); --primary: var(--neon-3); }
+.game-neon [data-instrument="cello"] { --inst: var(--neon-1); }
+.game-neon [data-instrument="drums"] { --inst: var(--neon-2); }
+.game-neon [data-instrument="violin"] { --inst: var(--neon-3); }
+/* Danger: last chances at ensemble stage 1 turn the lane red. */
+.game-neon .neon-pad[data-danger="true"],
+.game-neon .neon-lane[data-danger="true"] :is(.neon-ring, .neon-floor) { --primary: var(--destructive); }
+
+@layer components {
+  .neon-display { font-family: var(--font-display); font-style: italic; letter-spacing: -0.01em; }
+  .neon-text { color: var(--primary); text-shadow: 0 0 14px var(--primary); }
+  .neon-cta {
+    border: 0;
+    color: #fff;
+    font-style: italic;
+    background: linear-gradient(90deg, var(--neon-2), #8a3dff);
+    box-shadow: 0 0 24px rgb(255 61 154 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.3);
+  }
+
+  /* section progress */
+  .neon-progress { border-radius: 2px; transform: skewX(-20deg); background: var(--border); }
+  .neon-progress[data-state="done"] { background: color-mix(in oklch, var(--primary) 40%, transparent); }
+  .neon-progress[data-state="now"] { background: var(--primary); box-shadow: 0 0 12px var(--primary); }
+
+  /* instrument cards */
+  .neon-inst { background: var(--card); border-color: var(--border); color: var(--muted-foreground); opacity: 0.45; border-radius: 10px; }
+  .neon-inst[data-on="true"] {
+    opacity: 1;
+    color: var(--foreground);
+    border-color: var(--inst);
+    box-shadow: 0 0 14px -2px var(--inst), inset 0 0 14px -6px var(--inst);
+  }
+  .neon-inst[data-on="true"] svg { color: var(--inst); filter: drop-shadow(0 0 4px var(--inst)); }
+  .neon-inst-tag { background: var(--inst); color: #07061a; border-radius: 4px; font-weight: 900; }
+
+  .neon-chance { width: 10px; height: 10px; border-radius: 2px; transform: rotate(45deg); background: var(--border); }
+  .neon-chance[data-left="true"] { background: var(--destructive); box-shadow: 0 0 10px var(--destructive); }
+
+  /* lane */
+  .neon-lane {
+    isolation: isolate;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: linear-gradient(180deg, #05041a 0%, #0f0a35 60%, #1d0d46 100%);
+  }
+  .neon-floor {
+    left: -50%; right: -50%; bottom: 0; height: 45%;
+    transform: perspective(200px) rotateX(62deg);
+    transform-origin: bottom;
+    background-image:
+      linear-gradient(color-mix(in oklch, var(--primary) 60%, transparent) 1.5px, transparent 1.5px),
+      linear-gradient(90deg, color-mix(in oklch, var(--primary) 45%, transparent) 1.5px, transparent 1.5px);
+    background-size: 40px 40px;
+    background-position: 0 calc(var(--t, 0) * 80px);
+    opacity: 0.55;
+    mask-image: linear-gradient(transparent, #000 60%);
+  }
+  .neon-sun {
+    left: 50%; bottom: 40%; width: 180px; height: 90px;
+    transform: translateX(-50%);
+    border-radius: 180px 180px 0 0;
+    background: linear-gradient(180deg, #ffd36b, #ff3d9a 70%);
+    opacity: 0;
+    transition: opacity 0.6s;
+    mask-image: repeating-linear-gradient(180deg, #000 0 10px, transparent 10px 14px);
+  }
+  .neon-sun[data-on="true"] { opacity: 0.35; }
+  /* One equalizer column per instrument; unplayed instruments are dimmed. */
+  .neon-eq {
+    top: 10%; bottom: 10%; width: 14px;
+    background: repeating-linear-gradient(180deg, var(--inst) 0 8px, transparent 8px 12px);
+    mask-image: linear-gradient(0deg, #000 calc(var(--level, 30%) + var(--pulse, 0) * 45%), transparent calc(var(--level, 30%) + var(--pulse, 0) * 45%));
+    opacity: 0.18;
+    transition: opacity 0.4s;
+  }
+  .neon-eq[data-on="true"] { opacity: 0.9; filter: drop-shadow(0 0 6px var(--inst)); }
+  .neon-track {
+    background: linear-gradient(90deg, transparent, color-mix(in oklch, var(--primary) 12%, transparent), transparent);
+    border-inline: 1px solid color-mix(in oklch, var(--primary) 50%, transparent);
+    box-shadow: 0 0 20px -6px var(--primary);
+  }
+  .neon-ring {
+    border: 3px solid var(--primary);
+    box-shadow: 0 0 calc(8px + var(--pulse, 0) * 26px) var(--primary), inset 0 0 12px color-mix(in oklch, var(--primary) 50%, transparent);
+  }
+  .neon-ring[data-pressed="true"] { background: color-mix(in oklch, var(--primary) 30%, transparent); }
+  .neon-note {
+    background: radial-gradient(circle, #fff 0 22%, var(--primary) 45%, color-mix(in oklch, var(--primary) 30%, transparent) 70%);
+    box-shadow: 0 0 22px var(--primary);
+  }
+  .neon-hold { border-radius: 6px; background: linear-gradient(180deg, transparent, color-mix(in oklch, var(--primary) 55%, transparent)); box-shadow: 0 0 14px -4px var(--primary); }
+  .neon-hold[data-holding="true"] { background: linear-gradient(180deg, color-mix(in oklch, var(--primary) 30%, transparent), var(--primary)); }
+  .neon-judge { font-family: var(--font-display); font-style: italic; letter-spacing: 0.02em; }
+  .neon-judge[data-judgment="perfect"] { color: #fff; text-shadow: -2px 0 var(--neon-2), 2px 0 var(--neon-3), 0 0 22px var(--primary); }
+  .neon-judge[data-judgment="good"] { color: var(--neon-3); text-shadow: 0 0 12px var(--neon-3); }
+  .neon-judge[data-judgment="miss"] { color: var(--destructive); text-shadow: 0 0 14px var(--destructive); }
+  .neon-toast { border-radius: 6px; font-style: italic; background: rgb(7 6 26 / 0.85); color: var(--primary); border: 1px solid var(--primary); box-shadow: 0 0 16px -2px var(--primary); }
+  .neon-toast[data-down="true"] { color: var(--destructive); border-color: var(--destructive); box-shadow: 0 0 16px -2px var(--destructive); }
+  .neon-pad {
+    border-radius: 16px;
+    background: #0c0a26;
+    color: var(--primary);
+    border: 2px solid var(--primary);
+    box-shadow: 0 0 18px -4px var(--primary), inset 0 0 20px -8px var(--primary);
+    font-style: italic;
+    letter-spacing: 0.04em;
+  }
+  .neon-pad[data-pressed="true"] { transform: scale(0.97); background: color-mix(in oklch, var(--primary) 25%, #0c0a26); box-shadow: 0 0 34px var(--primary); }
+
+  /* Danger: last chances at ensemble stage 1 turn the whole lane red. */
+
+  .neon-lane[data-danger="true"] {
+    background: linear-gradient(180deg, #1a0412 0%, #2a0620 60%, #3a0a24 100%);
+    border-color: var(--destructive);
+    box-shadow: inset 0 0 0 2px var(--destructive), inset 0 0 calc(40px + var(--pulse, 0) * 40px) -6px var(--destructive), 0 0 18px -4px var(--destructive);
+  }
+  .neon-status[data-danger="true"] .neon-chance[data-left="true"] { animation: neon-blink 0.6s ease-in-out infinite; }
+
+  /* result */
+  .neon-rank {
+    padding: 0 12px;
+    background: linear-gradient(180deg, #fff 10%, #ffd36b 45%, #ff3d9a 80%);
+    background-clip: text;
+    color: transparent;
+    filter: drop-shadow(0 0 18px rgb(255 61 154 / 0.6));
+    animation: neon-stamp 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  }
+  .neon-rank[data-over="true"] { background-image: linear-gradient(180deg, #fff 10%, #8b8fc0 80%); filter: drop-shadow(0 0 12px rgb(139 143 192 / 0.4)); }
+  .neon-stat { color: var(--neon-3); }
+}
+
+@keyframes neon-blink { 50% { opacity: 0.25; } }
+@keyframes neon-stamp {
+  0% { transform: scale(2.4); opacity: 0; }
+  60% { transform: scale(0.92); opacity: 1; }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-shake, .neon-status[data-danger="true"] .neon-chance[data-left="true"] { animation: none; }
+  .game-flash { animation-duration: 0.15s; }
 }
