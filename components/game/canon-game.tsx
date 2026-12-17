@@ -29,6 +29,7 @@ function nextRound(screen: Screen): number {
 interface Props {
   /** Where scoreboard records live; defaults to the Supabase table. */
   store?: ScoreStore;
+  /** Test-only: start on another screen. Skips the audio unlock that play() performs. */
   initialScreen?: Screen;
 }
 

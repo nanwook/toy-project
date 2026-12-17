@@ -37,6 +37,9 @@ export function RegistrationCard({ result, store, registration, onRegistered, on
   const busy = useRef(false);
   const mounted = useRef(true);
   const inputRef = useRef<HTMLInputElement>(null);
+  const boardButtonRef = useRef<HTMLButtonElement>(null);
+  // Set only when this card itself finishes a registration, so reopening a done card never steals focus.
+  const focusBoardButton = useRef(false);
 
   useEffect(() => {
     mounted.current = true;
@@ -52,6 +55,14 @@ export function RegistrationCard({ result, store, registration, onRegistered, on
       inputRef.current?.select();
     }
   }, [problem, submitting]);
+
+  // The focused input disappears once registered; hand focus to the next action.
+  useEffect(() => {
+    if (registration && focusBoardButton.current) {
+      focusBoardButton.current = false;
+      boardButtonRef.current?.focus();
+    }
+  }, [registration]);
 
   if (registration) {
     return (
@@ -70,6 +81,7 @@ export function RegistrationCard({ result, store, registration, onRegistered, on
             variant="outline"
             size="sm"
             className="border-(--neon-3) bg-transparent text-(--neon-3) shadow-[0_0_10px_rgb(61_245_255/0.25)]"
+            ref={boardButtonRef}
             onClick={onOpenBoard}
           >
             점수판 보기
@@ -97,6 +109,7 @@ export function RegistrationCard({ result, store, registration, onRegistered, on
     if (!mounted.current) return;
     setSubmitting(false);
     if (outcome.status === "ok") {
+      focusBoardButton.current = true;
       onRegistered({ name: checked.name, position: outcome.position, total: outcome.total });
     } else {
       setProblem(outcome.status === "duplicate" ? "duplicate" : "server");
