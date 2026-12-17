@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ChartDirector, beatAt, type Chart } from "@/lib/game/chart";
+import { ChartDirector, MAX_DIFFICULTY, MAX_LEVEL_BY_STAGE, beatAt, type Chart } from "@/lib/game/chart";
 
 /** Writes the whole song as if the band stayed at one stage the entire time. */
 function wholeSong(stage: number): Chart {
@@ -67,6 +67,23 @@ describe("곡 악보", () => {
     const one = wholeSong(1);
     expect(new Set(one.beats!.filter((x) => x.section === 0).map((x) => x.length.toFixed(4))).size).toBe(1);
     expect(new Set(one.beats!.map((x) => x.level))).toEqual(new Set([0]));
+  });
+
+  it("난이도는 24단계이고, 한 단계 오를 때 템포는 4%를 넘게 빨라지지 않는다", () => {
+    expect(MAX_DIFFICULTY).toBe(24);
+    const tempos: number[] = [];
+    for (const [stage, max] of MAX_LEVEL_BY_STAGE.entries()) {
+      for (let level = 0; level <= max; level++) {
+        const director = new ChartDirector();
+        director.extend(3, stage + 1, level);
+        tempos.push(60 / director.chart.beats![0].length);
+      }
+    }
+    expect(tempos).toHaveLength(24);
+    tempos.slice(1).forEach((tempo, i) => {
+      expect(tempo).toBeGreaterThan(tempos[i]);
+      expect(tempo / tempos[i] - 1).toBeLessThanOrEqual(0.04);
+    });
   });
 
   it("악기가 늘어날수록 같은 곡이 더 빠르고 더 촘촘한 박자로 연주된다", () => {
