@@ -69,8 +69,8 @@ describe("곡 악보", () => {
     expect(new Set(one.beats!.map((x) => x.level))).toEqual(new Set([0]));
   });
 
-  it("난이도는 24단계이고, 한 단계 오를 때 템포는 4%를 넘게 빨라지지 않는다", () => {
-    expect(MAX_DIFFICULTY).toBe(24);
+  it("난이도는 20단계이고, 한 단계 오를 때 템포는 4%를 넘게 빨라지지 않는다", () => {
+    expect(MAX_DIFFICULTY).toBe(20);
     const tempos: number[] = [];
     for (const [stage, max] of MAX_LEVEL_BY_STAGE.entries()) {
       for (let level = 0; level <= max; level++) {
@@ -79,7 +79,7 @@ describe("곡 악보", () => {
         tempos.push(60 / director.chart.beats![0].length);
       }
     }
-    expect(tempos).toHaveLength(24);
+    expect(tempos).toHaveLength(20);
     tempos.slice(1).forEach((tempo, i) => {
       expect(tempo).toBeGreaterThan(tempos[i]);
       expect(tempo / tempos[i] - 1).toBeLessThanOrEqual(0.04);

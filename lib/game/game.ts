@@ -31,7 +31,7 @@ export interface GameResult {
   /** Share of all judgments that were Perfect, 0–1. */
   perfectRate: number;
   maxStage: number;
-  /** Highest difficulty step reached, 1–24. */
+  /** Highest difficulty step reached, 1–20. */
   maxDifficulty: number;
   sectionsReached: number;
   rank: Rank;
@@ -40,8 +40,8 @@ export interface GameResult {
 /** Seconds either side of the note time. */
 export const PERFECT_WINDOW = 0.06;
 export const GOOD_WINDOW = 0.12;
-/** Eight combos used to be one stage; a stage is now four steps, so each step takes two. */
-export const COMBO_PER_STEP = 2;
+/** Combo needed to climb one difficulty step. */
+export const COMBO_PER_STEP = 16;
 export const MAX_STAGE = 3;
 export const CHANCES = 3;
 
@@ -89,7 +89,7 @@ export class Game {
     this.noteStatus = this.chart.notes.map(() => "pending");
   }
 
-  /** The difficulty step shown to the player, 1–24: four per stage, then one more per level at the full band. */
+  /** The difficulty step shown to the player, 1–20: four per stage, then one more per level at the full band. */
   get difficulty() {
     return difficultyOf(this.stage, this.level);
   }
@@ -243,7 +243,7 @@ export class Game {
     this.score += Math.round(POINTS[judgment] * this.stage * comboBonus);
     if (this.stageCombo >= COMBO_PER_STEP) {
       if (this.level < this.maxLevel) {
-        // Every further two-combo makes the part a little harder.
+        // Every further sixteen-combo makes the part a little harder.
         const from = this.difficulty;
         this.level++;
         this.stageCombo = 0;
