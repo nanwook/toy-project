@@ -1,6 +1,6 @@
 import {
   ChartDirector,
-  JUMP_AHEAD,
+  REWRITE_AHEAD,
   MAX_LEVEL_BY_STAGE,
   WRITE_AHEAD,
   difficultyOf,
@@ -197,7 +197,7 @@ export class Game {
     const touched = this.chart.notes
       .filter((n) => this.noteStatus[n.id] !== "pending")
       .reduce((latest, n) => Math.max(latest, n.time + n.duration), -Infinity);
-    this.director.rewind(time + JUMP_AHEAD, touched);
+    this.director.rewind(time + REWRITE_AHEAD, touched);
     this.syncStatus();
     this.director.extend(time + WRITE_AHEAD, this.stage, this.level);
     this.syncStatus();

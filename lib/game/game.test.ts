@@ -274,20 +274,30 @@ describe("편성에 따라 바뀌는 악보", () => {
     expect(game.chart.notes[0].time).toBeGreaterThan(1.5);
   });
 
-  it("악기가 합류하면 화면에 이미 나온 노트는 그대로 두고 그 뒤부터 더 빠르고 촘촘한 박자로 바뀐다", () => {
+  it("악기가 합류해도 곡의 템포와 위치는 그대로이고, 이미 나온 노트는 두고 그 뒤부터 더 촘촘한 박자로 바뀐다", () => {
     const game = new Game();
     let joinedAt = -1;
     for (let t = 0; t < 90 && (joinedAt < 0 || t < joinedAt + 4); t += 0.02) {
       const events = game.advance(t);
       const next = game.chart.notes.find((n) => game.statusOf(n.id) === "pending" && Math.abs(n.time - t) < 0.01);
-      if (next && game.stage < 3) events.push(...game.press(next.time));
+      if (next && game.stage < 3) {
+        events.push(...game.press(next.time));
+        if (next.kind === "hold") events.push(...game.release(next.time + next.duration));
+      }
       if (joinedAt < 0 && events.some((e) => e.type === "stage")) joinedAt = t;
     }
     expect(game.stage).toBe(2);
-    const slow = game.chart.beats!.find((b) => b.stage === 1)!.length;
-    const jump = game.chart.beats!.find((b) => b.jump === "up")!;
-    expect(jump.time).toBeGreaterThanOrEqual(joinedAt + 1.7);
-    expect(jump.length).toBeLessThan(slow);
+    const { beats, notes } = game.chart;
+    const first = beats!.find((b) => b.stage === 2)!;
+    expect(first.time).toBeGreaterThanOrEqual(joinedAt + 1.7);
+    expect(new Set(beats!.map((b) => b.length)).size).toBe(1);
+    // The ground bass carries straight on across the change.
+    beats!.forEach((b, i) => expect(b.chord).toBe(i % 8));
+    const perBeat = (stage: number) => {
+      const cells = beats!.filter((b) => b.stage === stage && b.section === first.section);
+      return notes.filter((n) => n.time >= cells[0].time && n.time < cells.at(-1)!.time + cells.at(-1)!.length).length / cells.length;
+    };
+    expect(perBeat(2)).toBeGreaterThan(perBeat(1));
     // Notes written for the earlier stage keep their ids and statuses.
     game.chart.notes.forEach((n, i) => expect(n.id).toBe(i));
   });
@@ -327,7 +337,7 @@ describe("난이도 단계", () => {
     const game = new Game(new ChartDirector());
     const steps: number[] = [];
     let last = game.difficulty;
-    for (let t = 0; t < 80 && game.difficulty < target; t += 0.02) {
+    for (let t = 0; t < 100 && game.difficulty < target; t += 0.02) {
       game.advance(t);
       const next = game.chart.notes.find((n) => game.statusOf(n.id) === "pending" && Math.abs(n.time - t) < 0.01);
       if (next?.kind === "tap") game.press(next.time);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ChartDirector, MAX_DIFFICULTY, MAX_LEVEL_BY_STAGE, beatAt, type Chart } from "@/lib/game/chart";
+import { ChartDirector, MAX_DIFFICULTY, MAX_LEVEL_BY_STAGE, SPREAD_FROM, beatAt, difficultyOf, type Chart } from "@/lib/game/chart";
 
 /** Writes the whole song as if the band stayed at one stage the entire time. */
 function wholeSong(stage: number): Chart {
@@ -10,19 +10,18 @@ function wholeSong(stage: number): Chart {
 }
 
 describe("곡 악보", () => {
-  it("구간 1 첼로, 구간 2 드럼, 구간 3 바이올린 순서로 이어지고 구간마다 템포가 오른다", () => {
+  it("구간 1 첼로, 구간 2 드럼, 구간 3 바이올린 순서로 이어지고 곡 전체가 한 템포다", () => {
     const chart = wholeSong(1);
     expect(chart.sections.map(({ instrument, kind }) => ({ instrument, kind }))).toEqual([
       { instrument: "cello", kind: "tap" },
       { instrument: "drums", kind: "tap" },
       { instrument: "violin", kind: "hold" },
     ]);
-    const [a, b, c] = chart.sections.map((s) => s.bpm);
-    expect(a).toBeLessThan(b);
-    expect(b).toBeLessThan(c);
+    expect(new Set(chart.sections.map((s) => s.bpm)).size).toBe(1);
+    expect(new Set(chart.beats!.map((b) => b.length)).size).toBe(1);
   });
 
-  it("각 구간의 노트는 그 구간 시간 안에 놓이고, 구간 3에는 홀드가 나온다", () => {
+  it("각 구간의 노트는 그 구간 시간 안에 놓이고, 홀드는 모든 구간에서 계속 나온다", () => {
     for (const stage of [1, 2, 3]) {
       const chart = wholeSong(stage);
       for (const note of chart.notes) {
@@ -31,9 +30,12 @@ describe("곡 악보", () => {
         expect(note.time + note.duration).toBeLessThanOrEqual(section.end);
       }
       expect(new Set(chart.notes.map((n) => n.section))).toEqual(new Set([0, 1, 2]));
-      const holds = chart.notes.filter((n) => n.kind === "hold");
-      expect(holds.length).toBeGreaterThan(0);
-      expect(holds.every((n) => n.section === 2)).toBe(true);
+      for (const section of [0, 1, 2]) {
+        const holds = chart.notes.filter((n) => n.section === section && n.kind === "hold");
+        const taps = chart.notes.filter((n) => n.section === section && n.kind === "tap");
+        expect(holds.length).toBeGreaterThan(5);
+        expect(taps.length).toBeGreaterThan(5);
+      }
     }
   });
 
@@ -51,38 +53,80 @@ describe("곡 악보", () => {
     }
   });
 
-  it("시간이 지나도 난이도는 오르지 않고, 단계(level)를 올려야만 템포와 박자가 어려워진다", () => {
+  it("시간이 지나도 난이도는 오르지 않고, 단계(level)를 올려야만 박자가 촘촘해진다", () => {
     const write = (level: number) => {
-      const director = new ChartDirector();
+      const director = new ChartDirector(1);
       director.extend(Infinity, 3, level);
       return director.chart;
     };
-    const [l0, l2, l5] = [0, 2, 5].map(write);
-    expect(l0.beats!.every((b) => b.level === 0)).toBe(true);
-    expect(l5.beats!.every((b) => b.level === 5)).toBe(true);
-    expect(l2.beats![0].length).toBeLessThan(l0.beats![0].length);
-    expect(l5.beats![0].length).toBeLessThan(l2.beats![0].length);
-    expect(l5.notes.length).toBeGreaterThan(l0.notes.length);
+    const [l0, l8, l11] = [0, 8, 11].map(write);
+    expect(l0.beats!.every((b) => b.level === 0 && b.local === 9)).toBe(true);
+    // The tempo is the song's, not the player's.
+    expect(l11.beats![0].length).toBe(l0.beats![0].length);
+    expect(l11.notes.length).toBeGreaterThan(l0.notes.length);
+    expect(l8.notes.length).toBeGreaterThan(l0.notes.length);
     // The same stage with no level never changes difficulty over the 90 seconds.
     const one = wholeSong(1);
-    expect(new Set(one.beats!.filter((x) => x.section === 0).map((x) => x.length.toFixed(4))).size).toBe(1);
-    expect(new Set(one.beats!.map((x) => x.level))).toEqual(new Set([0]));
+    expect(new Set(one.beats!.map((x) => x.local))).toEqual(new Set([1]));
   });
 
-  it("난이도는 20단계이고, 한 단계 오를 때 템포는 4%를 넘게 빨라지지 않는다", () => {
+  it("난이도 1–20이 계단처럼 오르면서 노트가 점점 촘촘해진다", () => {
     expect(MAX_DIFFICULTY).toBe(20);
-    const tempos: number[] = [];
+    const counts: number[] = [];
     for (const [stage, max] of MAX_LEVEL_BY_STAGE.entries()) {
       for (let level = 0; level <= max; level++) {
-        const director = new ChartDirector();
-        director.extend(3, stage + 1, level);
-        tempos.push(60 / director.chart.beats![0].length);
+        const director = new ChartDirector(1);
+        director.extend(Infinity, stage + 1, level);
+        // Compare below the spread line only; from 10 up the music sets the difficulty.
+        if (difficultyOf(stage + 1, level) < SPREAD_FROM) counts.push(director.chart.notes.length);
       }
     }
-    expect(tempos).toHaveLength(20);
-    tempos.slice(1).forEach((tempo, i) => {
-      expect(tempo).toBeGreaterThan(tempos[i]);
-      expect(tempo / tempos[i] - 1).toBeLessThanOrEqual(0.04);
+    expect(counts).toHaveLength(9);
+    expect(counts.at(-1)!).toBeGreaterThan(counts[0] * 1.5);
+    expect(counts[4]).toBeGreaterThan(counts[0]);
+    expect(counts[8]).toBeGreaterThan(counts[4]);
+  });
+
+  describe("난이도 10 이상", () => {
+    const spread = (seed: number) => {
+      const director = new ChartDirector(seed);
+      director.extend(Infinity, 3, 1); // difficulty 10
+      return director.chart;
+    };
+
+    it("합창 한 바퀴(8박)마다 10–20 사이의 난이도가 정해지고 곡의 세기를 따라간다", () => {
+      const chart = spread(7);
+      const beats = chart.beats!;
+      expect(beats.every((b) => b.local >= 10 && b.local <= 20)).toBe(true);
+      for (let i = 0; i < beats.length; i += 8) {
+        const cycle = beats.slice(i, i + 8);
+        expect(new Set(cycle.map((b) => b.local)).size).toBe(1);
+        // Louder music never sits below its floor: 10 + 2 per energy step.
+        expect(cycle[0].local).toBeGreaterThanOrEqual(10 + cycle[0].energy * 2);
+        expect(cycle[0].local).toBeLessThanOrEqual(14 + cycle[0].energy * 2);
+      }
+      const levels = new Set(beats.map((b) => b.local));
+      expect(levels.size).toBeGreaterThanOrEqual(5);
+      expect(Math.min(...levels)).toBeLessThan(15);
+      expect(Math.max(...levels)).toBeGreaterThan(17);
+    });
+
+    it("같은 시드는 같은 악보를 쓰고, 다시 쓴 부분도 처음과 같다", () => {
+      const notes = (c: Chart) => c.notes.map((n) => [n.time, n.kind, n.duration]);
+      expect(notes(spread(7))).toEqual(notes(spread(7)));
+      expect(notes(spread(7))).not.toEqual(notes(spread(8)));
+      const director = new ChartDirector(7);
+      director.extend(30, 3, 1);
+      const before = notes(director.chart);
+      director.rewind(10);
+      director.extend(30, 3, 1);
+      expect(notes(director.chart)).toEqual(before);
+    });
+
+    it("플레이어의 난이도가 10 미만이면 곡의 세기와 관계없이 그 난이도로 쓴다", () => {
+      const director = new ChartDirector(7);
+      director.extend(Infinity, 3, 0); // difficulty 9
+      expect(new Set(director.chart.beats!.map((b) => b.local))).toEqual(new Set([9]));
     });
   });
 
@@ -103,22 +147,21 @@ describe("곡 악보", () => {
     expect(gaps.size).toBeGreaterThan(2);
   });
 
-  it("편성이 바뀌면 아직 보이지 않는 부분만 다시 쓰고, 합류한 박에서 더 빠른 부분으로 건너뛴다", () => {
-    const director = new ChartDirector();
+  it("편성이 바뀌면 아직 보이지 않는 부분만 다시 쓰고, 템포와 베이스 진행은 그대로 이어진다", () => {
+    const director = new ChartDirector(1);
     director.extend(10, 1);
     const before = director.chart.notes.filter((n) => n.time < 6).map((n) => n.id);
-    const slowBeat = director.chart.beats!.find((b) => b.time >= 6)!.length;
+    const beat = director.chart.beats![0].length;
+    const sparse = director.chart.notes.filter((n) => n.time >= 6 && n.time < 10).length;
 
     expect(director.rewind(6)).toBe(true);
     director.extend(12, 2);
 
     const { beats, notes } = director.chart;
     expect(notes.filter((n) => n.time < 6).map((n) => n.id)).toEqual(before);
-    const jump = beats!.filter((b) => b.jump);
-    expect(jump).toHaveLength(1);
-    expect(jump[0]).toMatchObject({ jump: "up", stage: 2 });
-    expect(jump[0].time).toBeGreaterThanOrEqual(6);
-    expect(jump[0].length).toBeLessThan(slowBeat);
+    expect(beats!.every((b) => b.length === beat)).toBe(true);
+    expect(beats!.find((b) => b.time >= 6)!.stage).toBe(2);
+    expect(notes.filter((n) => n.time >= 6 && n.time < 10).length).toBeGreaterThan(sparse);
     // The ground bass carries on from where it was instead of restarting.
     beats!.forEach((b, i) => expect(b.chord).toBe(i % 8));
     notes.forEach((n, i) => expect(n.id).toBe(i));
