@@ -1,4 +1,12 @@
-import { ChartDirector, JUMP_AHEAD, MAX_LEVEL, WRITE_AHEAD, type Chart, type Note } from "./chart";
+import {
+  ChartDirector,
+  JUMP_AHEAD,
+  MAX_LEVEL_BY_STAGE,
+  WRITE_AHEAD,
+  difficultyOf,
+  type Chart,
+  type Note,
+} from "./chart";
 
 export type Judgment = "perfect" | "good" | "miss";
 export type GameStatus = "playing" | "gameOver" | "clear";
@@ -23,7 +31,7 @@ export interface GameResult {
   /** Share of all judgments that were Perfect, 0–1. */
   perfectRate: number;
   maxStage: number;
-  /** Highest difficulty step reached: the stage, plus levels earned at the full band. */
+  /** Highest difficulty step reached, 1–24. */
   maxDifficulty: number;
   sectionsReached: number;
   rank: Rank;
@@ -32,7 +40,8 @@ export interface GameResult {
 /** Seconds either side of the note time. */
 export const PERFECT_WINDOW = 0.06;
 export const GOOD_WINDOW = 0.12;
-export const COMBO_PER_STAGE = 8;
+/** Eight combos used to be one stage; a stage is now four steps, so each step takes two. */
+export const COMBO_PER_STEP = 2;
 export const MAX_STAGE = 3;
 export const CHANCES = 3;
 
@@ -50,7 +59,7 @@ export class Game {
   maxCombo = 0;
   stage = 1;
   maxStage = 1;
-  /** Levels climbed above the full band; reset whenever the stage changes. */
+  /** Steps climbed inside the stage; a stage up starts at 0, a stage down lands on the top step below. */
   level = 0;
   maxDifficulty = 1;
   chances = CHANCES;
@@ -80,9 +89,14 @@ export class Game {
     this.noteStatus = this.chart.notes.map(() => "pending");
   }
 
-  /** The difficulty step shown to the player: 1–3 by stage, then one more per level. */
+  /** The difficulty step shown to the player, 1–24: four per stage, then one more per level at the full band. */
   get difficulty() {
-    return this.stage + this.level;
+    return difficultyOf(this.stage, this.level);
+  }
+
+  /** Highest level the current stage can climb to before the next instrument joins. */
+  get maxLevel() {
+    return MAX_LEVEL_BY_STAGE[this.stage - 1];
   }
 
   statusOf(noteId: number): NoteStatus {
@@ -205,13 +219,13 @@ export class Game {
       this.combo = 0;
       this.stageCombo = 0;
       if (this.level > 0) {
-        // Past the full band a miss only costs a difficulty step; the instruments stay.
+        // A miss costs one difficulty step; the instruments stay unless the step was the stage's first.
         const from = this.difficulty;
         this.level--;
         this.rewritePending = true;
         events.push({ type: "level", from, to: this.difficulty });
       } else if (this.stage > 1) {
-        events.push(this.setStage(this.stage - 1));
+        events.push(this.setStage(this.stage - 1, MAX_LEVEL_BY_STAGE[this.stage - 2]));
       } else if (--this.chances === 0) {
         this.status = "gameOver";
         this.endTime = time;
@@ -227,26 +241,26 @@ export class Game {
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     const comboBonus = 1 + Math.floor(this.combo / 10) * 0.1;
     this.score += Math.round(POINTS[judgment] * this.stage * comboBonus);
-    if (this.stageCombo >= COMBO_PER_STAGE) {
-      if (this.stage < MAX_STAGE) {
-        events.push(this.setStage(this.stage + 1));
-      } else if (this.level < MAX_LEVEL) {
-        // The full band keeps climbing: every further eight-combo makes the part harder.
+    if (this.stageCombo >= COMBO_PER_STEP) {
+      if (this.level < this.maxLevel) {
+        // Every further two-combo makes the part a little harder.
         const from = this.difficulty;
         this.level++;
         this.stageCombo = 0;
         this.rewritePending = true;
         this.maxDifficulty = Math.max(this.maxDifficulty, this.difficulty);
         events.push({ type: "level", from, to: this.difficulty });
+      } else if (this.stage < MAX_STAGE) {
+        events.push(this.setStage(this.stage + 1, 0));
       }
     }
     return events;
   }
 
-  private setStage(to: number): GameEvent {
+  private setStage(to: number, level: number): GameEvent {
     const from = this.stage;
     this.stage = to;
-    this.level = 0;
+    this.level = level;
     this.stageCombo = 0;
     this.rewritePending = true;
     this.maxStage = Math.max(this.maxStage, to);

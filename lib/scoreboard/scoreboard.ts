@@ -8,7 +8,7 @@ export interface NewScore {
   nickname: string;
   score: number;
   rank: Rank;
-  /** Highest difficulty step reached, 1–8. */
+  /** Highest difficulty step reached, 1–24. */
   maxDifficulty: number;
 }
 

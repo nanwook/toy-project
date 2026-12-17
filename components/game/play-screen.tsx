@@ -6,8 +6,8 @@ import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState }
 import { Button } from "@/components/ui/button";
 
 import type { CanonAudio } from "@/lib/audio/canon-audio";
-import { beatAt, MAX_LEVEL } from "@/lib/game/chart";
-import { CHANCES, COMBO_PER_STAGE, Game, MAX_STAGE, type GameEvent, type GameResult, type Judgment } from "@/lib/game/game";
+import { beatAt, MAX_DIFFICULTY } from "@/lib/game/chart";
+import { CHANCES, COMBO_PER_STEP, Game, MAX_STAGE, type GameEvent, type GameResult, type Judgment } from "@/lib/game/game";
 import { cn } from "@/lib/utils";
 
 import { InstrumentIcon } from "./instrument-icon";
@@ -102,8 +102,8 @@ export function PlayScreen({ audio, onFinish }: Props) {
         setToast({ id: nextId.current++, text: up ? `${joined.label} 합류!` : "악기가 빠졌어요", down: !up });
         if (up) setPulse({ id: nextId.current++, index: event.to - 1 });
       } else if (event.type === "level") {
-        const up = event.to > event.from;
-        setToast({ id: nextId.current++, text: `난이도 ${up ? "UP" : "DOWN"}! ${event.to}단계`, down: !up });
+        // Steps come every couple of combos, so only a drop gets a toast; the header shows the climb.
+        if (event.to < event.from) setToast({ id: nextId.current++, text: `난이도 DOWN! ${event.to}단계`, down: true });
       } else if (event.type === "gameOver" || event.type === "clear") {
         finish(event.type);
       }
@@ -284,9 +284,8 @@ export function PlayScreen({ audio, onFinish }: Props) {
         ) : (
           <span className="text-muted-foreground">
             편성 {game.stage}단계
-            {game.stage < MAX_STAGE && ` · 다음 악기까지 ${COMBO_PER_STAGE - game.stageCombo}`}
-            {game.stage === MAX_STAGE && game.level < MAX_LEVEL && ` · 다음 난이도까지 ${COMBO_PER_STAGE - game.stageCombo}`}
-            {game.stage === MAX_STAGE && game.level >= MAX_LEVEL && " · 최고 난이도"}
+            {game.difficulty < MAX_DIFFICULTY && ` · 다음 난이도까지 ${COMBO_PER_STEP - game.stageCombo}`}
+            {game.difficulty >= MAX_DIFFICULTY && " · 최고 난이도"}
           </span>
         )}
       </div>

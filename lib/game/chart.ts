@@ -36,7 +36,7 @@ export interface Beat {
   section: number;
   /** Stage the music was arranged for when this beat was written. */
   stage: number;
-  /** Levels earned above the full band: 0 until stage 3, then one per eight-combo. */
+  /** Steps climbed inside the stage: 0–3 while instruments are still joining, 0–15 at the full band. */
   level: number;
   /** Set on the first beat after the arrangement jumped to a faster or slower part. */
   jump?: "up" | "down";
@@ -57,10 +57,19 @@ const OUTRO = 1;
 /** The song plays for 90 seconds after the lead-in, 30 seconds per section. */
 export const SONG_SECONDS = 90;
 const SECTION_SECONDS = SONG_SECONDS / 3;
-/** Highest level the full band can climb to. */
-export const MAX_LEVEL = 5;
-/** Extra tempo per level on top of the stage's tempo. */
-const LEVEL_TEMPO = 0.04;
+/** Difficulty steps between one instrument joining and the next. */
+export const STEPS_PER_STAGE = 4;
+/** Highest level inside each stage: stages 1 and 2 fill their four steps, the full band keeps climbing. */
+export const MAX_LEVEL_BY_STAGE = [STEPS_PER_STAGE - 1, STEPS_PER_STAGE - 1, 15];
+/** Highest difficulty step: 1 + 4 + 4 + 15 = 24. */
+export const MAX_DIFFICULTY = 1 + 2 * STEPS_PER_STAGE + MAX_LEVEL_BY_STAGE[2];
+/** Extra tempo per level at the full band. */
+const LEVEL_TEMPO = 0.01;
+
+/** The difficulty step shown to the player, 1–24. */
+export function difficultyOf(stage: number, level: number) {
+  return 1 + (stage - 1) * STEPS_PER_STAGE + level;
+}
 
 /** How far ahead of the song clock notes are written. Must exceed the lane's fall time. */
 export const WRITE_AHEAD = 2;
@@ -73,6 +82,23 @@ export const JUMP_AHEAD = 1.7;
 /** Tempo multiplier per stage: the more instruments join, the faster the part the song jumps to. */
 const STAGE_TEMPO = [1, 1.15, 1.3];
 const MAX_TIER = 3;
+
+/** Tempo multiplier for a stage and level: eases toward the next stage's tempo, then climbs at the full band. */
+function tempoOf(stage: number, level: number) {
+  const base = STAGE_TEMPO[stage - 1];
+  const next = STAGE_TEMPO[stage];
+  return next === undefined ? base * (1 + LEVEL_TEMPO * level) : base + ((next - base) * level) / STEPS_PER_STAGE;
+}
+
+/** Rhythm busyness follows the band, and every eight levels at the full band is worth one more tier. */
+function tierOf(stage: number, level: number) {
+  return Math.min(stage - 1 + (stage === 3 ? Math.floor(level / 8) : 0), MAX_TIER);
+}
+
+/** The part of the piece being played: changes only when the instruments or the rhythm cells change. */
+function arrangementOf(stage: number, level: number) {
+  return stage + tierOf(stage, level);
+}
 
 const SECTION_PLAN: Array<Pick<Section, "instrument" | "bpm" | "kind">> = [
   { instrument: "cello", bpm: 84, kind: "tap" },
@@ -160,7 +186,7 @@ export class ChartDirector {
   private cells: Cell[] = [];
   private cursorBeat = 0;
   private cursorTime = LEAD_IN;
-  private lastDifficulty = 1;
+  private lastArrangement = 1;
   private lastPick = -1;
   private jump: Beat["jump"];
 
@@ -195,7 +221,7 @@ export class ChartDirector {
     this.cursorTime = cell.start;
     this.chart.end = Infinity;
     const last = this.chart.beats!.at(-1);
-    this.lastDifficulty = last ? last.stage + last.level : 1;
+    this.lastArrangement = last ? arrangementOf(last.stage, last.level) : 1;
     this.refreshSections();
     return true;
   }
@@ -207,14 +233,13 @@ export class ChartDirector {
     const elapsed = start - LEAD_IN;
     const section = Math.min(Math.floor(elapsed / SECTION_SECONDS), SECTION_PLAN.length - 1);
     const plan = SECTION_PLAN[section];
-    const beatLength = 60 / (plan.bpm * STAGE_TEMPO[stage - 1] * (1 + LEVEL_TEMPO * level));
-    // Rhythm busyness follows the band, and every two levels past the full band is worth one more tier.
-    const tier = Math.min(stage - 1 + Math.floor(level / 2), MAX_TIER);
+    const beatLength = 60 / (plan.bpm * tempoOf(stage, level));
+    const tier = tierOf(stage, level);
 
     this.cells.push({ start, beatIndex: beats.length, noteIndex: chart.notes.length, beat: this.cursorBeat });
-    const difficulty = stage + level;
-    if (difficulty !== this.lastDifficulty) this.jump = difficulty > this.lastDifficulty ? "up" : "down";
-    this.lastDifficulty = difficulty;
+    const arrangement = arrangementOf(stage, level);
+    if (arrangement !== this.lastArrangement) this.jump = arrangement > this.lastArrangement ? "up" : "down";
+    this.lastArrangement = arrangement;
 
     for (let i = 0; i < CELL_BEATS; i++) {
       beats.push({
