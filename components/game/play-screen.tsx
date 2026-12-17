@@ -1,0 +1,362 @@
+"use client";
+
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+
+import type { CanonAudio } from "@/lib/audio/canon-audio";
+import { CHANCES, COMBO_PER_STAGE, Game, MAX_STAGE, type GameEvent, type GameResult, type Judgment } from "@/lib/game/game";
+import { cn } from "@/lib/utils";
+
+import { INSTRUMENTS, instrumentLabel } from "./instruments";
+
+/** Seconds a note takes to fall from the top of the lane to the ring. */
+const LEAD = 1.6;
+/** Distance from the lane bottom to the ring centre, in px. */
+const RING_OFFSET = 64;
+const RESULT_DELAY_MS = { clear: 400, gameOver: 900 };
+
+type Effect = { id: number; kind: "ring-perfect" | "ring-good" | "flash-perfect" | "flash-miss" | "spark"; angle?: number };
+
+interface Props {
+  audio: CanonAudio;
+  onFinish: (result: GameResult) => void;
+}
+
+export function PlayScreen({ audio, onFinish }: Props) {
+  const [game] = useState(() => new Game());
+  const [, rerender] = useReducer((n: number) => n + 1, 0);
+  const [laneHeight, setLaneHeight] = useState(480);
+  const [effects, setEffects] = useState<Effect[]>([]);
+  const [judge, setJudge] = useState<{ id: number; judgment: Judgment } | null>(null);
+  const [toast, setToast] = useState<{ id: number; text: string; down: boolean } | null>(null);
+  const [pulse, setPulse] = useState<{ id: number; index: number } | null>(null);
+  const [pressed, setPressed] = useState(false);
+  const [shakeId, setShakeId] = useState(0);
+  const laneRef = useRef<HTMLDivElement>(null);
+  const nextId = useRef(0);
+  const finished = useRef(false);
+  const onFinishRef = useRef(onFinish);
+
+  useLayoutEffect(() => {
+    onFinishRef.current = onFinish;
+  });
+
+  useEffect(() => {
+    const lane = laneRef.current;
+    if (!lane) return;
+    const observer = new ResizeObserver(([entry]) => setLaneHeight(entry.contentRect.height));
+    observer.observe(lane);
+    return () => observer.disconnect();
+  }, []);
+
+  function addEffects(list: Array<Omit<Effect, "id">>) {
+    const added = list.map((e) => ({ ...e, id: nextId.current++ }));
+    setEffects((prev) => [...prev, ...added]);
+    setTimeout(() => {
+      const ids = new Set(added.map((e) => e.id));
+      setEffects((prev) => prev.filter((e) => !ids.has(e.id)));
+    }, 600);
+  }
+
+  function handleEvents(events: GameEvent[]) {
+    for (const event of events) {
+      if (event.type === "judgment") {
+        const note = game.chart.notes[event.noteId];
+        setJudge({ id: nextId.current++, judgment: event.judgment });
+        if (event.judgment === "miss") {
+          if (note.kind === "hold") audio.stopHold();
+          setShakeId((n) => n + 1);
+          addEffects([{ kind: "flash-miss" }]);
+          navigator.vibrate?.([30, 40, 30]);
+        } else {
+          if (note.kind === "tap") {
+            const instrument = game.chart.sections[note.section].instrument;
+            audio.playTap(instrument === "drums" ? "drums" : "cello", note.step);
+          } else {
+            audio.stopHold();
+          }
+          addEffects(
+            event.judgment === "perfect"
+              ? [
+                  { kind: "ring-perfect" },
+                  { kind: "flash-perfect" },
+                  ...Array.from({ length: 10 }, (_, i) => ({ kind: "spark" as const, angle: (i / 10) * Math.PI * 2 })),
+                ]
+              : [{ kind: "ring-good" }]
+          );
+          navigator.vibrate?.(12);
+        }
+      } else if (event.type === "holdStart") {
+        audio.startHold(game.chart.notes[event.noteId].step);
+      } else if (event.type === "stage") {
+        const up = event.to > event.from;
+        const joined = INSTRUMENTS[event.to - 1];
+        setToast({ id: nextId.current++, text: up ? `${joined.label} 합류!` : "악기가 빠졌어요", down: !up });
+        if (up) setPulse({ id: nextId.current++, index: event.to - 1 });
+      } else if (event.type === "gameOver" || event.type === "clear") {
+        finish(event.type);
+      }
+    }
+  }
+
+  function finish(kind: "gameOver" | "clear") {
+    if (finished.current) return;
+    finished.current = true;
+    audio.stop();
+    setTimeout(() => onFinishRef.current(game.result()), RESULT_DELAY_MS[kind]);
+  }
+
+  function press() {
+    setPressed(true);
+    const events = game.press(audio.songTime());
+    if (events.length === 0 && game.status === "playing" && game.holdingNoteId === null) audio.playEmpty();
+    handleEvents(events);
+  }
+
+  function release() {
+    setPressed(false);
+    handleEvents(game.release(audio.songTime()));
+  }
+
+  // Keep the latest handlers reachable from listeners registered once.
+  const handlers = useRef({ press, release, handleEvents });
+  useLayoutEffect(() => {
+    handlers.current = { press, release, handleEvents };
+  });
+
+  useEffect(() => {
+    audio.start(game.chart, () => game.stage);
+    let raf = 0;
+    const loop = () => {
+      handlers.current.handleEvents(game.advance(audio.songTime()));
+      rerender();
+      if (game.status === "playing") raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== "Space") return;
+      e.preventDefault();
+      if (!e.repeat) handlers.current.press();
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === "Space") handlers.current.release();
+    };
+    const onPointerUp = () => handlers.current.release();
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
+    return () => {
+      cancelAnimationFrame(raf);
+      audio.stop();
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
+    };
+  }, [audio, game]);
+
+  const now = audio.songTime();
+  const sectionIndex = game.sectionAt(now);
+  const section = game.chart.sections[sectionIndex];
+  const ringY = laneHeight - RING_OFFSET;
+  const yAt = (time: number) => ringY - ((time - now) / LEAD) * ringY;
+  const danger = game.stage === 1 && game.chances < CHANCES;
+
+  return (
+    <div className="flex flex-1 flex-col gap-3">
+      <div className="flex gap-1.5" aria-label={`구간 ${sectionIndex + 1}/${game.chart.sections.length}`}>
+        {game.chart.sections.map((s, i) => (
+          <span
+            key={s.instrument}
+            className={cn("h-1 flex-1 rounded-full bg-muted", i < sectionIndex && "bg-chart-2", i === sectionIndex && "bg-primary")}
+          />
+        ))}
+      </div>
+
+      <div className="flex items-start justify-between">
+        <div>
+          <div className="text-xs text-muted-foreground" data-testid="section-label">
+            구간 {sectionIndex + 1} · {instrumentLabel(section.instrument)}
+          </div>
+          <div className="text-[28px] leading-none font-bold tabular-nums" data-testid="score">
+            {game.score.toLocaleString("ko-KR")}
+          </div>
+        </div>
+        <div className="text-right">
+          <div className="text-xs text-muted-foreground">콤보</div>
+          <div key={game.combo} className={cn("text-[22px] leading-none font-bold tabular-nums", game.combo > 0 && "game-bump")} data-testid="combo">
+            {game.combo}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex gap-2" aria-label={`편성 ${game.stage}단계`}>
+        {INSTRUMENTS.map((inst, i) => {
+          const on = i < game.stage;
+          const mine = inst.id === section.instrument;
+          return (
+            <div
+              key={`${inst.id}-${pulse?.index === i ? pulse.id : 0}`}
+              data-on={on}
+              className={cn(
+                "relative flex-1 rounded-xl border bg-background py-2 text-center text-[13px] font-semibold transition-[opacity,color] duration-200",
+                on ? "bg-card text-foreground" : "text-muted-foreground opacity-45 grayscale",
+                mine && "border-primary ring-2 ring-primary/25",
+                pulse?.index === i && "game-pulse"
+              )}
+            >
+              {mine && (
+                <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-full bg-primary px-1.5 text-[10px] whitespace-nowrap text-primary-foreground">
+                  내 파트
+                </span>
+              )}
+              <span className="block text-xl">{inst.emoji}</span>
+              {inst.label}
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="flex min-h-[22px] items-center justify-center gap-2 text-[13px]" data-testid="stage-status">
+        {game.stage === 1 ? (
+          <>
+            <span className="text-muted-foreground">남은 기회</span>
+            {Array.from({ length: CHANCES }, (_, i) => (
+              <span key={i} className={cn("size-2.5 rounded-full", i < game.chances ? "bg-destructive" : "bg-muted")} />
+            ))}
+          </>
+        ) : (
+          <span className="text-muted-foreground">
+            편성 {game.stage}단계
+            {game.stage < MAX_STAGE && ` · 다음 악기까지 ${COMBO_PER_STAGE - game.stageCombo}`}
+          </span>
+        )}
+      </div>
+
+      <div
+        key={`lane-${shakeId}`}
+        ref={laneRef}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          press();
+        }}
+        className={cn(
+          "relative min-h-[300px] flex-1 cursor-pointer touch-none overflow-hidden rounded-3xl bg-muted select-none",
+          danger && "ring-3 ring-destructive/60 ring-inset",
+          shakeId > 0 && "game-shake"
+        )}
+        data-testid="lane"
+      >
+        <div className="absolute inset-y-0 left-1/2 w-22 -translate-x-1/2 bg-foreground/5" />
+        {game.chart.notes.map((note) => {
+          const status = game.statusOf(note.id);
+          if (status === "hit") return null;
+          const head = yAt(note.time);
+          if (note.kind === "tap") {
+            if (head < -40 || head > laneHeight + 40) return null;
+            return (
+              <div
+                key={note.id}
+                className={cn("absolute left-1/2 size-16 -translate-1/2 rounded-full bg-primary shadow-[0_2px_0] shadow-foreground/25", status === "missed" && "opacity-25")}
+                style={{ top: head }}
+              />
+            );
+          }
+          if (status === "missed") return null;
+          const tail = yAt(note.time + note.duration);
+          if (tail > laneHeight || head < -80) return null;
+          const holding = status === "holding";
+          const top = Math.max(tail, -40);
+          const bottom = holding ? ringY : head;
+          return (
+            <div key={note.id}>
+              <div
+                className={cn("absolute left-1/2 w-10 -translate-x-1/2 rounded-full", holding ? "bg-primary/75" : "bg-primary/40")}
+                style={{ top, height: Math.max(bottom - top, 0) }}
+              />
+              {!holding && <div className="absolute left-1/2 size-16 -translate-1/2 rounded-full bg-primary" style={{ top: head }} />}
+              <div className="absolute left-1/2 size-11 -translate-1/2 rounded-full bg-primary opacity-90" style={{ top: tail }} />
+            </div>
+          );
+        })}
+        <div
+          className={cn(
+            "absolute left-1/2 size-24 -translate-1/2 rounded-full border-3 border-foreground/80 transition-transform duration-75",
+            pressed && "scale-90 border-primary bg-primary/25"
+          )}
+          style={{ top: ringY }}
+        />
+        {effects.map((fx) => {
+          if (fx.kind === "flash-perfect" || fx.kind === "flash-miss") {
+            return <div key={fx.id} className={cn("game-flash pointer-events-none absolute inset-0", fx.kind)} />;
+          }
+          if (fx.kind === "spark") {
+            const r = 85;
+            return (
+              <div
+                key={fx.id}
+                className="game-spark pointer-events-none absolute left-1/2 size-2.5 rounded-full bg-primary"
+                style={{ top: ringY, "--dx": `${Math.cos(fx.angle ?? 0) * r}px`, "--dy": `${Math.sin(fx.angle ?? 0) * r}px` } as React.CSSProperties}
+              />
+            );
+          }
+          return (
+            <div
+              key={fx.id}
+              className={cn(
+                "game-ring pointer-events-none absolute left-1/2 size-24 rounded-full",
+                fx.kind === "ring-perfect" ? "border-6 border-primary" : "border-4 border-foreground"
+              )}
+              style={{ top: ringY }}
+            />
+          );
+        })}
+        {judge && (
+          <div
+            key={judge.id}
+            className={cn(
+              "game-judge pointer-events-none absolute left-1/2 text-[26px] font-extrabold tracking-wide",
+              judge.judgment === "perfect" && "text-primary",
+              judge.judgment === "miss" && "text-destructive"
+            )}
+            style={{ top: ringY - 80 }}
+            data-testid="judgment"
+          >
+            {judge.judgment.toUpperCase()}
+          </div>
+        )}
+        {toast && (
+          <div
+            key={toast.id}
+            className={cn(
+              "game-toast pointer-events-none absolute top-[18%] left-1/2 rounded-full px-3 py-1.5 text-[13px] font-bold whitespace-nowrap",
+              toast.down ? "bg-destructive text-white" : "bg-foreground text-background"
+            )}
+          >
+            {toast.text}
+          </div>
+        )}
+      </div>
+
+      <button
+        type="button"
+        aria-label="누르기"
+        onPointerDown={(e) => {
+          e.preventDefault();
+          press();
+        }}
+        onKeyDown={(e) => e.preventDefault()}
+        className={cn(
+          "grid h-24 w-full flex-none cursor-pointer touch-none place-items-center rounded-3xl bg-foreground text-base font-bold text-background transition-[transform,background-color] duration-75 select-none",
+          pressed && "scale-[0.97] bg-primary text-primary-foreground"
+        )}
+      >
+        <span>
+          누르기
+          <small className="mt-0.5 block text-xs font-medium opacity-70">스페이스 · 클릭 · 터치</small>
+        </span>
+      </button>
+    </div>
+  );
+}
