@@ -1,6 +1,9 @@
 "use client";
 
+import { PauseIcon } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+
+import { Button } from "@/components/ui/button";
 
 import type { CanonAudio } from "@/lib/audio/canon-audio";
 import { CHANCES, COMBO_PER_STAGE, Game, MAX_STAGE, type GameEvent, type GameResult, type Judgment } from "@/lib/game/game";
@@ -13,6 +16,8 @@ const LEAD = 1.6;
 /** Distance from the lane bottom to the ring centre, in px. */
 const RING_OFFSET = 64;
 const RESULT_DELAY_MS = { clear: 400, gameOver: 900 };
+const COUNTDOWN_FROM = 3;
+const COUNTDOWN_STEP_MS = 600;
 
 type Effect = { id: number; kind: "ring-perfect" | "ring-good" | "flash-perfect" | "flash-miss" | "spark"; angle?: number };
 
@@ -31,6 +36,9 @@ export function PlayScreen({ audio, onFinish }: Props) {
   const [pulse, setPulse] = useState<{ id: number; index: number } | null>(null);
   const [pressed, setPressed] = useState(false);
   const [shakeId, setShakeId] = useState(0);
+  /** null while playing, "paused" while waiting for a press, or the countdown number. */
+  const [pause, setPause] = useState<null | "paused" | number>(null);
+  const countdownTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const nextId = useRef(0);
   const finished = useRef(false);
   const onFinishRef = useRef(onFinish);
@@ -104,7 +112,30 @@ export function PlayScreen({ audio, onFinish }: Props) {
     setTimeout(() => onFinishRef.current(game.result()), RESULT_DELAY_MS[kind]);
   }
 
+  function pauseGame() {
+    if (finished.current || pause === "paused") return;
+    // Leaving during the countdown pauses again instead of letting the song run unseen.
+    countdownTimers.current.forEach(clearTimeout);
+    countdownTimers.current.length = 0;
+    // A hold cannot survive the pause, so judge it as released now.
+    handleEvents(game.release(audio.songTime()));
+    setPressed(false);
+    void audio.pause();
+    setPause("paused");
+  }
+
+  function resumeWithCountdown() {
+    setPause(COUNTDOWN_FROM);
+    void audio.resume((COUNTDOWN_FROM * COUNTDOWN_STEP_MS) / 1000);
+    for (let i = 1; i <= COUNTDOWN_FROM; i++) {
+      const next = COUNTDOWN_FROM - i;
+      countdownTimers.current.push(setTimeout(() => setPause(next > 0 ? next : null), i * COUNTDOWN_STEP_MS));
+    }
+  }
+
   function press() {
+    if (pause === "paused") return resumeWithCountdown();
+    if (pause !== null) return;
     setPressed(true);
     const events = game.press(audio.songTime());
     if (events.length === 0 && game.status === "playing" && game.holdingNoteId === null) audio.playEmpty();
@@ -117,9 +148,9 @@ export function PlayScreen({ audio, onFinish }: Props) {
   }
 
   // Keep the latest handlers reachable from listeners registered once.
-  const handlers = useRef({ press, release, handleEvents });
+  const handlers = useRef({ press, release, handleEvents, pauseGame });
   useLayoutEffect(() => {
-    handlers.current = { press, release, handleEvents };
+    handlers.current = { press, release, handleEvents, pauseGame };
   });
 
   useEffect(() => {
@@ -141,6 +172,11 @@ export function PlayScreen({ audio, onFinish }: Props) {
       if (e.code === "Space") handlers.current.release();
     };
     const onPointerUp = () => handlers.current.release();
+    const onVisibility = () => {
+      if (document.hidden) handlers.current.pauseGame();
+    };
+    const timers = countdownTimers.current;
+    document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("pointerup", onPointerUp);
@@ -148,6 +184,8 @@ export function PlayScreen({ audio, onFinish }: Props) {
     return () => {
       cancelAnimationFrame(raf);
       audio.stop();
+      timers.forEach(clearTimeout);
+      document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("pointerup", onPointerUp);
@@ -163,7 +201,7 @@ export function PlayScreen({ audio, onFinish }: Props) {
   const danger = game.stage === 1 && game.chances < CHANCES;
 
   return (
-    <div className="flex flex-1 flex-col gap-3">
+    <div className="relative flex flex-1 flex-col gap-3">
       <div className="flex gap-1.5" aria-label={`구간 ${sectionIndex + 1}/${game.chart.sections.length}`}>
         {game.chart.sections.map((s, i) => (
           <span
@@ -173,7 +211,7 @@ export function PlayScreen({ audio, onFinish }: Props) {
         ))}
       </div>
 
-      <div className="flex items-start justify-between">
+      <div className="flex items-start gap-3">
         <div>
           <div className="text-xs text-muted-foreground" data-testid="section-label">
             구간 {sectionIndex + 1} · {instrumentLabel(section.instrument)}
@@ -182,12 +220,15 @@ export function PlayScreen({ audio, onFinish }: Props) {
             {game.score.toLocaleString("ko-KR")}
           </div>
         </div>
-        <div className="text-right">
+        <div className="ml-auto text-right">
           <div className="text-xs text-muted-foreground">콤보</div>
           <div key={game.combo} className={cn("text-[22px] leading-none font-bold tabular-nums", game.combo > 0 && "game-bump")} data-testid="combo">
             {game.combo}
           </div>
         </div>
+        <Button variant="ghost" size="icon" aria-label="일시정지" onClick={pauseGame}>
+          <PauseIcon />
+        </Button>
       </div>
 
       <div className="flex gap-2" aria-label={`편성 ${game.stage}단계`}>
@@ -356,6 +397,34 @@ export function PlayScreen({ audio, onFinish }: Props) {
           <small className="mt-0.5 block text-xs font-medium opacity-70">스페이스 · 클릭 · 터치</small>
         </span>
       </button>
+
+      {pause !== null && (
+        <div
+          role="dialog"
+          aria-label="일시정지"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            press();
+          }}
+          className={cn(
+            "absolute inset-0 z-10 flex cursor-pointer touch-none flex-col items-center justify-center gap-2 rounded-3xl select-none",
+            // Stay see-through during the countdown so the player can watch the notes come back.
+            pause === "paused" ? "bg-background/85 backdrop-blur-sm" : "bg-background/30"
+          )}
+          data-testid="pause-overlay"
+        >
+          {pause === "paused" ? (
+            <>
+              <div className="font-heading text-3xl font-bold">일시정지</div>
+              <p className="text-muted-foreground">버튼을 누르면 이어서 연주해요</p>
+            </>
+          ) : (
+            <div key={pause} className="game-bump text-7xl font-extrabold tabular-nums">
+              {pause}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -44,6 +44,24 @@ export class CanonAudio {
     if (this.ctx.state !== "running") await this.ctx.resume();
   }
 
+  /**
+   * Freezes the audio clock, which also freezes the game clock and the backing
+   * scheduler, so the song resumes exactly where it stopped.
+   */
+  async pause() {
+    this.stopHold();
+    if (this.ctx.state === "running") await this.ctx.suspend();
+  }
+
+  /**
+   * Restarts the clock from a gesture, rewound by `leadIn` seconds so notes fall
+   * back into place before play reaches the point where it paused.
+   */
+  async resume(leadIn: number) {
+    this.songStart += leadIn;
+    if (this.ctx.state !== "running") await this.ctx.resume();
+  }
+
   /** Seconds since the song started, on the audio clock. */
   songTime() {
     return this.ctx.currentTime - this.songStart;
