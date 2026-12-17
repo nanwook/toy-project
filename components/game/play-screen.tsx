@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 
 import type { CanonAudio } from "@/lib/audio/canon-audio";
 import { beatAt, MAX_DIFFICULTY } from "@/lib/game/chart";
-import { CHANCES, COMBO_PER_STEP, Game, MAX_STAGE, type GameEvent, type GameResult, type Judgment } from "@/lib/game/game";
+import { CHANCES, COMBO_PER_STEP, Game, type GameEvent, type GameResult, type Judgment } from "@/lib/game/game";
 import { cn } from "@/lib/utils";
 
 import { InstrumentIcon } from "./instrument-icon";

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 const HOW_TO = [
   { icon: "●", text: <>원이 링에 닿을 때 <b>누르기</b></> },
   { icon: "▮", text: <>긴 막대는 <b>끝까지 누르고 있다가</b> 떼기</> },
-  { icon: "♫", text: <>잘 맞추면 악기가 늘고 곡이 더 빠른 부분으로 <b>건너뛰어요</b></> },
+  { icon: "♫", text: <>잘 맞추면 악기가 늘고 노트가 <b>점점 촘촘해져요</b></> },
 ];
 
 export function StartScreen({ onStart, onOpenBoard }: { onStart: () => void; onOpenBoard: () => void }) {

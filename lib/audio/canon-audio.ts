@@ -11,6 +11,9 @@ const HARMONY = [587.33, 554.37, 493.88, 440.0, 392.0, 369.99, 392.0, 440.0];
 /** Pitch multipliers by where a note sits in its beat: on the beat, eighth, first and last sixteenth. */
 const DEGREE_PITCH = [1, 1.5, 2, 1.5];
 
+/** The climax figure: sixteenths climbing through the chord, as multiples of the harmony note. */
+const RUN = [1, 1.25, 1.5, 2];
+
 const LOOKAHEAD = 0.12;
 const TICK_MS = 25;
 
@@ -72,7 +75,7 @@ export class CanonAudio {
 
   /**
    * Starts the song shortly from now. The chart is written as the song plays, so the
-   * scheduler re-reads its beats every tick and arranges each by the current stage.
+   * scheduler re-reads its beats every tick and layers the instruments the player has earned.
    */
   start(chart: Chart, stage: () => number) {
     this.stop();
@@ -150,36 +153,41 @@ export class CanonAudio {
     this.tone(330, this.ctx.currentTime, 0.06, "sine", 0.12);
   }
 
+  /**
+   * One beat of the fixed excerpt. `stage` is how many instruments the player has earned;
+   * `beat.energy` is how busy the music itself is at this point, so the piece builds the
+   * same way every play and never changes tempo or position.
+   */
   private playBackingBeat(at: number, beat: Beat, stage: number) {
-    const { chord, length, stage: level } = beat;
+    const { chord, length, energy } = beat;
     const half = length / 2;
-    // A jump to a faster part opens with a crash so the change of pace is heard, not just seen.
-    if (beat.jump === "up") {
-      this.noiseBurst(at, 0.9, 0.4, "highpass", 5000);
-      this.kick(at, 0.9);
-    }
-    // Stage 1: cello ground bass. Faster parts add driving eighth-note pulses.
+    const quarter = half / 2;
+    // Cello: the ground bass, with driving eighth-note pulses once the variations get busy.
     this.tone(BASS[chord], at, length * 0.95, "triangle", 0.35, 900);
-    if (level >= 2) this.tone(BASS[chord] * 2, at + half, half * 0.9, "triangle", 0.16, 1400);
+    if (energy >= 1) this.tone(BASS[chord] * 2, at + half, half * 0.9, "triangle", 0.16, 1400);
     if (stage >= 2) {
-      // Stage 2: drums — kick on the odd beats, snare on the even ones, eighth-note hats.
+      // Drums: kick on the odd beats, snare on the even ones, eighth-note hats.
       if (chord % 2 === 0) this.kick(at, 0.7);
       else this.snare(at, 0.35);
       this.hat(at, 0.18);
       this.hat(at + half, 0.12);
-      if (level >= 3) {
-        // Climax: sixteenth hats and a pushed kick.
-        this.hat(at + half / 2, 0.1);
-        this.hat(at + half * 1.5, 0.1);
+      if (energy >= 2) {
+        // Sixteenth hats and a pushed kick.
+        this.hat(at + quarter, 0.1);
+        this.hat(at + half + quarter, 0.1);
         this.kick(at + half, 0.45);
       }
     }
     if (stage >= 3) {
-      // Stage 3: violin harmony a third under the player's melody, racing in the climax.
+      // Violin: a harmony a third under the player's melody; in the runs it fills with sixteenths.
       this.tone(HARMONY[chord], at, length * 0.9, "sawtooth", 0.08, 2600);
-      if (level >= 3) {
-        this.tone(HARMONY[chord] * 2, at + half / 2, half * 0.8, "sawtooth", 0.06, 3600);
+      if (energy >= 2) {
+        this.tone(HARMONY[chord] * 2, at + quarter, quarter * 1.6, "sawtooth", 0.06, 3600);
         this.tone(MELODY[chord], at + half, half * 0.9, "sawtooth", 0.07, 3600);
+      }
+      if (energy >= 3) {
+        // The climax's running sixteenths, climbing through the chord.
+        RUN.forEach((ratio, i) => this.tone(HARMONY[chord] * ratio, at + i * quarter, quarter * 0.9, "triangle", 0.07, 4200));
       }
     }
   }
