@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ChartDirector, MAX_DIFFICULTY, MAX_LEVEL_BY_STAGE, SPREAD_FROM, beatAt, difficultyOf, type Chart } from "@/lib/game/chart";
+import { ChartDirector, HOLD_GAP_BEATS, MAX_DIFFICULTY, MAX_LEVEL_BY_STAGE, SPREAD_FROM, beatAt, difficultyOf, type Chart } from "@/lib/game/chart";
 
 /** Writes the whole song as if the band stayed at one stage the entire time. */
 function wholeSong(stage: number): Chart {
@@ -59,19 +59,19 @@ describe("곡 악보", () => {
       director.extend(Infinity, 3, level);
       return director.chart;
     };
-    const [l0, l8, l11] = [0, 8, 11].map(write);
+    const [l0, l3, l6] = [0, 3, 6].map(write);
     expect(l0.beats!.every((b) => b.level === 0 && b.local === 9)).toBe(true);
     // The tempo is the song's, not the player's.
-    expect(l11.beats![0].length).toBe(l0.beats![0].length);
-    expect(l11.notes.length).toBeGreaterThan(l0.notes.length);
-    expect(l8.notes.length).toBeGreaterThan(l0.notes.length);
+    expect(l6.beats![0].length).toBe(l0.beats![0].length);
+    expect(l6.notes.length).toBeGreaterThan(l0.notes.length);
+    expect(l3.notes.length).toBeGreaterThan(l0.notes.length);
     // The same stage with no level never changes difficulty over the 90 seconds.
     const one = wholeSong(1);
     expect(new Set(one.beats!.map((x) => x.local))).toEqual(new Set([1]));
   });
 
-  it("난이도 1–20이 계단처럼 오르면서 노트가 점점 촘촘해진다", () => {
-    expect(MAX_DIFFICULTY).toBe(20);
+  it("난이도 1–15가 계단처럼 오르면서 노트가 점점 촘촘해진다", () => {
+    expect(MAX_DIFFICULTY).toBe(15);
     const counts: number[] = [];
     for (const [stage, max] of MAX_LEVEL_BY_STAGE.entries()) {
       for (let level = 0; level <= max; level++) {
@@ -94,21 +94,21 @@ describe("곡 악보", () => {
       return director.chart;
     };
 
-    it("합창 한 바퀴(8박)마다 10–20 사이의 난이도가 정해지고 곡의 세기를 따라간다", () => {
+    it("합창 한 바퀴(8박)마다 10–15 사이의 난이도가 정해지고 곡의 세기를 따라간다", () => {
       const chart = spread(7);
       const beats = chart.beats!;
-      expect(beats.every((b) => b.local >= 10 && b.local <= 20)).toBe(true);
+      expect(beats.every((b) => b.local >= 10 && b.local <= 15)).toBe(true);
       for (let i = 0; i < beats.length; i += 8) {
         const cycle = beats.slice(i, i + 8);
         expect(new Set(cycle.map((b) => b.local)).size).toBe(1);
-        // Louder music never sits below its floor: 10 + 2 per energy step.
-        expect(cycle[0].local).toBeGreaterThanOrEqual(10 + cycle[0].energy * 2);
-        expect(cycle[0].local).toBeLessThanOrEqual(14 + cycle[0].energy * 2);
+        // Louder music never sits below its floor: 10 + 1 per energy step.
+        expect(cycle[0].local).toBeGreaterThanOrEqual(10 + cycle[0].energy);
+        expect(cycle[0].local).toBeLessThanOrEqual(12 + cycle[0].energy);
       }
       const levels = new Set(beats.map((b) => b.local));
-      expect(levels.size).toBeGreaterThanOrEqual(5);
-      expect(Math.min(...levels)).toBeLessThan(15);
-      expect(Math.max(...levels)).toBeGreaterThan(17);
+      expect(levels.size).toBeGreaterThanOrEqual(4);
+      expect(Math.min(...levels)).toBeLessThan(12);
+      expect(Math.max(...levels)).toBeGreaterThan(13);
     });
 
     it("같은 시드는 같은 악보를 쓰고, 다시 쓴 부분도 처음과 같다", () => {
@@ -128,6 +128,22 @@ describe("곡 악보", () => {
       director.extend(Infinity, 3, 0); // difficulty 9
       expect(new Set(director.chart.beats!.map((b) => b.local))).toEqual(new Set([9]));
     });
+  });
+
+  it("홀드를 뗀 뒤에는 한 박 이상 비워 두고 다음 노트가 나온다", () => {
+    for (const [stage, level] of [[1, 0], [2, 2], [3, 0], [3, 1], [3, 6]]) {
+      for (const seed of [1, 2, 3]) {
+        const director = new ChartDirector(seed);
+        director.extend(Infinity, stage, level);
+        const { notes, beats } = director.chart;
+        const gap = HOLD_GAP_BEATS * beats![0].length;
+        notes.forEach((note, i) => {
+          if (note.kind !== "hold" || i === notes.length - 1) return;
+          expect(notes[i + 1].time - (note.time + note.duration)).toBeGreaterThanOrEqual(gap - 1e-9);
+        });
+        expect(notes.some((n) => n.kind === "hold")).toBe(true);
+      }
+    }
   });
 
   it("악기가 늘어날수록 같은 곡이 더 빠르고 더 촘촘한 박자로 연주된다", () => {
