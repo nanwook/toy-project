@@ -11,7 +11,7 @@ const row = (nickname: string, score: number): ScoreRow => ({
   nickname,
   score,
   rank: "A",
-  maxStage: 3,
+  maxDifficulty: 5,
   createdAt: "2026-12-15T01:00:00Z",
 });
 const SEED = [row("바흐보다빠름", 71450), row("YW", 52310), row("kim", 30000)];
@@ -24,6 +24,7 @@ const CLEAR: GameResult = {
   miss: 2,
   perfectRate: 0.76,
   maxStage: 3,
+  maxDifficulty: 5,
   sectionsReached: 3,
   rank: "A",
 };

@@ -8,7 +8,8 @@ export interface NewScore {
   nickname: string;
   score: number;
   rank: Rank;
-  maxStage: number;
+  /** Highest difficulty step reached, 1–8. */
+  maxDifficulty: number;
 }
 
 export interface ScoreRow extends NewScore {
@@ -36,7 +37,7 @@ export type RegisterResult =
 export async function registerScore(
   store: ScoreStore,
   nickname: string,
-  result: { score: number; rank: Rank; maxStage: number },
+  result: { score: number; rank: Rank; maxDifficulty: number },
 ): Promise<RegisterResult> {
   const checked = checkNickname(nickname);
   if (!checked.ok) return { status: "invalid" };

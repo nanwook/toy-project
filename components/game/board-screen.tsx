@@ -126,7 +126,7 @@ export function BoardScreen({ store, highlightName, onBack, onStart }: Props) {
                         )}
                       </span>
                       <span className="block text-xs text-muted-foreground">
-                        {row.rank} · 편성 {row.maxStage}단계
+                        {row.rank} · 난이도 {row.maxDifficulty}단계
                       </span>
                     </span>
                     <span className="text-right">
