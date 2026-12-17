@@ -49,6 +49,10 @@
                viewport cycle, and theme toggle.
 
   Self-contained by design: no build, no framework, no network.
+
+  Note: the approved neon arcade direction gives the game surface its own
+  always-dark palette scoped to .sh-stage, so the project's dark tokens are not
+  copied and no theme toggle appears.
 -->
 <meta charset="utf-8">
 <title>캐논 원버튼 · 프로토타입</title>
@@ -82,26 +86,6 @@
     --foreground: oklch(0.148 0.004 228.8);
     /* mapped: Geist (network font) replaced with a system stack */
     --font: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
-  }
-  .sh-theme-dark {
-    --background: oklch(0.148 0.004 228.8);
-    --foreground: oklch(0.987 0.002 197.1);
-    --card: oklch(0.218 0.008 223.9);
-    --card-foreground: oklch(0.987 0.002 197.1);
-    --popover: oklch(0.218 0.008 223.9);
-    --popover-foreground: oklch(0.987 0.002 197.1);
-    --primary: oklch(0.424 0.199 265.638);
-    --primary-foreground: oklch(0.97 0.014 254.604);
-    --secondary: oklch(0.274 0.006 286.033);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.275 0.011 216.9);
-    --muted-foreground: oklch(0.723 0.014 214.4);
-    --accent: oklch(0.275 0.011 216.9);
-    --accent-foreground: oklch(0.987 0.002 197.1);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.56 0.021 213.5);
   }
 
   /* ── review chrome (sh-*): keep; extend product styles elsewhere ── */
@@ -155,132 +139,176 @@
              color-mix(in srgb, var(--foreground) 16%, transparent) 0 6px,
              color-mix(in srgb, var(--foreground) 8%, transparent) 6px 12px) }
 
-  /* ── product styles ── */
-  .screen { max-width: 440px; margin: 0 auto; min-height: 720px; display: flex; flex-direction: column; gap: 16px }
-  .sh-vp-390 .screen { min-height: 100% }
-  .btn {
-    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-    border: 1px solid transparent; border-radius: calc(var(--radius) * 1.4);
-    font: inherit; font-weight: 600; cursor: pointer; padding: 10px 16px;
+  /* ── product styles: neon arcade game surface (always dark, its own scoped palette) ── */
+  .sh-stage {
+    --background: #07061a; --foreground: #eef0ff; --muted-foreground: #8b8fc0;
+    --card: #110f2e; --card-foreground: #eef0ff; --border: #2a2760;
+    --primary: #ff3d9a; --primary-foreground: #ffffff;
+    --destructive: #ff3b5c; --danger: #ff3b5c;
+    --neon-1: #ffb347; --neon-2: #ff3d9a; --neon-3: #3df5ff; --neon: var(--neon-1);
+    --display: "Arial Black", "Segoe UI Black", "Helvetica Neue", Impact, system-ui, sans-serif;
+    --fx: var(--neon);
+    background: radial-gradient(100% 50% at 50% 100%, #1c0f44 0%, #07061a 70%); color: var(--foreground);
   }
-  .btn-primary { background: var(--primary); color: var(--primary-foreground) }
-  .btn-outline { background: var(--background); color: var(--foreground); border-color: var(--border) }
+  body:not(.sh-vp-390):not(.sh-vp-768) .sh-stage { border-radius: 20px; margin-top: 12px; padding-bottom: 16px }
+  .screen { max-width: 440px; margin: 0 auto; min-height: 720px; display: flex; flex-direction: column; gap: 14px }
+  .sh-vp-390 .screen { min-height: 100% }
+  .screen.sec-1 { --neon: var(--neon-2) } .screen.sec-2 { --neon: var(--neon-3) }
+  .ico { width: 1em; height: 1em; display: block }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid transparent; border-radius: 10px; font: inherit; font-weight: 700; cursor: pointer; padding: 10px 16px }
+  .btn-primary { background: linear-gradient(90deg, var(--neon-2), #8a3dff); color: #fff; font-style: italic; letter-spacing: .02em; box-shadow: 0 0 24px rgba(255,61,154,.55), inset 0 1px 0 rgba(255,255,255,.3) }
+  .btn-outline { background: transparent; color: var(--neon-3); border-color: var(--neon-3); box-shadow: 0 0 10px rgba(61,245,255,.25) }
   .btn-lg { padding: 16px 20px; font-size: 18px; width: 100% }
   .muted { color: var(--muted-foreground) }
-  .card { background: var(--card); color: var(--card-foreground); border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.4); padding: 16px }
-  .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 99px; font-size: 12px; font-weight: 600; background: var(--secondary); color: var(--secondary-foreground) }
-  .badge-primary { background: var(--primary); color: var(--primary-foreground) }
-  .badge-destructive { background: color-mix(in oklch, var(--destructive) 14%, transparent); color: var(--destructive) }
+  .card { background: var(--card); color: var(--card-foreground); border: 1px solid var(--border); border-radius: 12px; padding: 14px }
+  .badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 4px; font-size: 12px; font-weight: 800; width: fit-content; background: transparent; border: 1px solid var(--neon-3); color: var(--neon-3); letter-spacing: .06em; box-shadow: 0 0 10px rgba(61,245,255,.35) }
+  .badge-primary { background: var(--neon-3); color: #07061a; box-shadow: 0 0 14px var(--neon-3) }
+  .badge-destructive { border-color: var(--danger); color: var(--danger); box-shadow: 0 0 10px rgba(255,59,92,.4) }
 
   /* start */
   .start-hero { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 24px; padding: 24px 4px }
-  .start-hero h1 { font-size: 34px; line-height: 1.15; margin: 0; letter-spacing: -0.02em }
+  .start-hero h1 { font-family: var(--display); font-size: 38px; font-style: italic; line-height: 1.15; margin: 0; letter-spacing: -0.02em; text-shadow: 0 0 24px rgba(255,61,154,.5) }
+  .start-hero h1 em { font-style: italic; color: var(--neon-2) }
   .start-hero p { margin: 0; font-size: 16px; line-height: 1.6 }
-  .howto { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none }
+  .howto { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none }
   .howto li { display: flex; gap: 12px; align-items: center; font-size: 15px }
-  .howto .ic { width: 36px; height: 36px; border-radius: 10px; background: var(--muted); display: grid; place-items: center; font-size: 18px; flex: none }
+  .howto .ic { width: 38px; height: 38px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--neon-3); display: grid; place-items: center; font-size: 18px; flex: none }
   .sections { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 13px }
 
-  /* play */
-  .hud { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px }
-  .hud .score { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1 }
-  .hud .label { font-size: 12px }
-  .hud .combo { text-align: right }
-  .hud .combo .score { font-size: 22px }
+  /* play: HUD */
   .section-bar { display: flex; gap: 6px }
-  .section-bar span { flex: 1; height: 4px; border-radius: 99px; background: var(--muted) }
-  .section-bar span.done { background: var(--chart-2) }
-  .section-bar span.now { background: var(--primary) }
-  .ensemble { display: flex; gap: 8px }
-  .inst {
-    flex: 1; border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.2);
-    padding: 8px 6px; text-align: center; font-size: 13px; font-weight: 600;
-    background: var(--background); color: var(--muted-foreground); opacity: .45;
-    transition: opacity .2s, background .2s, color .2s; position: relative;
-  }
-  .inst .em { display: block; font-size: 20px; margin-bottom: 2px; filter: grayscale(1) }
-  .inst.on { opacity: 1; background: var(--card); color: var(--foreground) }
-  .inst.on .em { filter: none }
-  .inst.mine { border-color: var(--primary); box-shadow: 0 0 0 2px color-mix(in oklch, var(--primary) 25%, transparent) }
-  .inst .mine-tag { position: absolute; top: -9px; left: 50%; transform: translateX(-50%); font-size: 10px; padding: 1px 6px; border-radius: 99px; background: var(--primary); color: var(--primary-foreground); white-space: nowrap; display: none }
-  .inst.mine .mine-tag { display: block }
-  .lives { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; min-height: 22px }
-  .lives .dot { width: 10px; height: 10px; border-radius: 99px; background: var(--destructive) }
-  .lives .dot.used { background: var(--muted) }
+  .section-bar span { flex: 1; height: 5px; border-radius: 2px; background: var(--border); transform: skewX(-20deg) }
+  .section-bar span.done { background: color-mix(in oklch, var(--neon) 40%, transparent) }
+  .section-bar span.now { background: var(--neon); box-shadow: 0 0 12px var(--neon) }
+  .hud { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px }
+  .hud .score { font-family: var(--display); font-style: italic; font-size: 30px; font-variant-numeric: tabular-nums; line-height: 1 }
+  .hud .label { font-size: 12px; margin-bottom: 4px }
+  .hud .combo { text-align: right }
+  .hud .combo .score { color: var(--neon); text-shadow: 0 0 14px var(--neon) }
 
-  .lane-wrap { flex: 1; min-height: 340px; position: relative; border-radius: calc(var(--radius) * 2); background: var(--muted); overflow: hidden; touch-action: none; user-select: none; cursor: pointer }
-  .lane-wrap.danger { box-shadow: inset 0 0 0 3px color-mix(in oklch, var(--destructive) 60%, transparent) }
-  .lane { position: absolute; left: 50%; top: 0; bottom: 0; width: 88px; transform: translateX(-50%); background: color-mix(in oklch, var(--foreground) 5%, transparent) }
-  .hitline { position: absolute; left: 50%; width: 96px; height: 96px; transform: translate(-50%, -50%); border-radius: 99px; border: 3px solid var(--foreground); opacity: .8 }
-  .hitline.pressed { background: color-mix(in oklch, var(--primary) 25%, transparent); border-color: var(--primary) }
-  .note { position: absolute; left: 50%; width: 64px; height: 64px; transform: translate(-50%, -50%); border-radius: 99px; background: var(--primary); box-shadow: 0 2px 0 color-mix(in oklch, var(--foreground) 25%, transparent) }
-  .note.hold-body { width: 40px; border-radius: 99px; transform: translateX(-50%); background: color-mix(in oklch, var(--primary) 40%, transparent); box-shadow: none }
-  .note.hold-body.active { background: color-mix(in oklch, var(--primary) 75%, transparent) }
-  .judge { position: absolute; left: 50%; transform: translate(-50%, -50%); font-weight: 800; font-size: 26px; letter-spacing: .02em; pointer-events: none; opacity: 0; transition: opacity .35s }
-  .judge.show { opacity: 1; transition: none }
-  .judge.perfect { color: var(--primary) }
-  .judge.good { color: var(--foreground) }
-  .judge.miss { color: var(--destructive) }
-  .stage-toast { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); padding: 6px 12px; border-radius: 99px; background: var(--foreground); color: var(--background); font-size: 13px; font-weight: 700; opacity: 0; transition: opacity .5s; white-space: nowrap }
+  /* ensemble meter */
+  .ensemble { display: flex; gap: 8px }
+  .inst { flex: 1; position: relative; padding: 9px 6px 8px; text-align: center; font-size: 13px; font-weight: 700; background: var(--card); border: 1px solid var(--border); border-radius: 10px; color: var(--muted-foreground); opacity: .45; transition: opacity .25s, color .25s, box-shadow .25s, border-color .25s }
+  .inst[data-inst="0"], .ens-result .inst:nth-child(1) { --c: var(--neon-1) }
+  .inst[data-inst="1"], .ens-result .inst:nth-child(2) { --c: var(--neon-2) }
+  .inst[data-inst="2"], .ens-result .inst:nth-child(3) { --c: var(--neon-3) }
+  .inst .ico { width: 26px; height: 26px; margin: 0 auto 3px }
+  .inst.on { opacity: 1; color: var(--foreground); border-color: var(--c); box-shadow: 0 0 14px -2px var(--c), inset 0 0 14px -6px var(--c) }
+  .inst.on .ico { color: var(--c); filter: drop-shadow(0 0 4px var(--c)) }
+  .inst .mine-tag { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); font-size: 10px; font-weight: 900; padding: 1px 7px; border-radius: 4px; background: var(--c); color: #07061a; white-space: nowrap; display: none }
+  .inst.mine .mine-tag { display: block }
+
+  /* lives */
+  .lives { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; min-height: 22px }
+  .lives .dot { width: 10px; height: 10px; border-radius: 2px; transform: rotate(45deg); background: var(--danger); box-shadow: 0 0 10px var(--danger) }
+  .lives .dot.used { background: var(--border); box-shadow: none }
+
+  /* lane */
+  .lane-wrap { flex: 1; min-height: 340px; position: relative; border-radius: 16px; background: linear-gradient(180deg, #05041a 0%, #0f0a35 60%, #1d0d46 100%); border: 1px solid var(--border); overflow: hidden; touch-action: none; user-select: none; cursor: pointer; isolation: isolate; transition: background .3s }
+  .deco { position: absolute; pointer-events: none }
+  .d-floor { left: -50%; right: -50%; bottom: 0; height: 45%; transform: perspective(200px) rotateX(62deg); transform-origin: bottom;
+    background-image: linear-gradient(color-mix(in oklch, var(--neon) 60%, transparent) 1.5px, transparent 1.5px), linear-gradient(90deg, color-mix(in oklch, var(--neon) 45%, transparent) 1.5px, transparent 1.5px);
+    background-size: 40px 40px; background-position: 0 calc(var(--t, 0) * 80px); opacity: .55; mask-image: linear-gradient(transparent, #000 60%) }
+  .d-sun { left: 50%; bottom: 40%; width: 180px; height: 90px; transform: translateX(-50%); border-radius: 180px 180px 0 0; background: linear-gradient(180deg, #ffd36b, #ff3d9a 70%); opacity: 0; transition: opacity .6s; mask-image: repeating-linear-gradient(180deg, #000 0 10px, transparent 10px 14px) }
+  .ens-2 .d-sun, .ens-3 .d-sun { opacity: .35 }
+  /* equalizer bars: one column per instrument, lit while that instrument plays */
+  .d-eq { top: 10%; bottom: 10%; width: 54px; opacity: .9;
+    background: repeating-linear-gradient(180deg, var(--neon-1) 0 8px, transparent 8px 12px) 0 0/14px 100% no-repeat,
+                repeating-linear-gradient(180deg, var(--neon-2) 0 8px, transparent 8px 12px) 20px 0/14px 100% no-repeat,
+                repeating-linear-gradient(180deg, var(--neon-3) 0 8px, transparent 8px 12px) 40px 0/14px 100% no-repeat;
+    mask-image: linear-gradient(0deg, #000 calc(var(--lv, 30%) + var(--pulse, 0) * 45%), transparent calc(var(--lv, 30%) + var(--pulse, 0) * 45%)) }
+  .d-eq.l { left: 14px; --lv: 32% } .d-eq.r { right: 14px; --lv: 24% }
+  /* unlit instrument columns are dimmed by an overlay per column */
+  .d-eq::before, .d-eq::after, .d-eq i { content: ""; position: absolute; top: 0; bottom: 0; width: 14px; background: #07061a; opacity: .82; transition: opacity .4s }
+  .d-eq i { left: 0; opacity: 0 } .d-eq::before { left: 20px } .d-eq::after { left: 40px }
+  .ens-2 .d-eq::before, .ens-3 .d-eq::before, .ens-3 .d-eq::after { opacity: 0 }
+  .lane { position: absolute; left: 50%; top: 0; bottom: 0; width: 92px; transform: translateX(-50%); background: linear-gradient(90deg, transparent, color-mix(in oklch, var(--neon) 12%, transparent), transparent); border-left: 1px solid color-mix(in oklch, var(--neon) 50%, transparent); border-right: 1px solid color-mix(in oklch, var(--neon) 50%, transparent); box-shadow: 0 0 20px -6px var(--neon) }
+  .hitline { position: absolute; left: 50%; width: 96px; height: 96px; transform: translate(-50%, -50%); border-radius: 99px; border: 3px solid var(--neon); box-shadow: 0 0 calc(8px + var(--pulse, 0) * 26px) var(--neon), inset 0 0 12px color-mix(in oklch, var(--neon) 50%, transparent); z-index: 2; transition: transform .06s }
+  .hitline.pressed { background: color-mix(in oklch, var(--neon) 30%, transparent); transform: translate(-50%,-50%) scale(.9) }
+  .note { position: absolute; left: 50%; width: 64px; height: 64px; transform: translate(-50%, -50%); border-radius: 99px; z-index: 1; background: radial-gradient(circle, #fff 0 22%, var(--neon) 45%, color-mix(in oklch, var(--neon) 30%, transparent) 70%); box-shadow: 0 0 22px var(--neon) }
+  .note.hold-body { width: 40px; border-radius: 6px; transform: translateX(-50%); background: linear-gradient(180deg, transparent, color-mix(in oklch, var(--neon) 55%, transparent)); box-shadow: 0 0 14px -4px var(--neon) }
+  .note.hold-body.active { background: linear-gradient(180deg, color-mix(in oklch, var(--neon) 30%, transparent), var(--neon)) }
+  .judge { position: absolute; left: 50%; transform: translate(-50%, -50%); font-family: var(--display); font-style: italic; font-size: 32px; letter-spacing: .02em; pointer-events: none; opacity: 0; transition: opacity .35s; z-index: 4; white-space: nowrap }
+  .judge.show { opacity: 1; transition: none; animation: pop .25s ease-out }
+  .judge.perfect { color: #fff; text-shadow: -2px 0 var(--neon-2), 2px 0 var(--neon-3), 0 0 22px var(--neon) }
+  .judge.good { color: var(--neon-3); text-shadow: 0 0 12px var(--neon-3) }
+  .judge.miss { color: var(--danger); text-shadow: 0 0 14px var(--danger) }
+  .stage-toast { position: absolute; left: 50%; top: 16%; transform: translateX(-50%); padding: 6px 14px; border-radius: 6px; background: rgba(7,6,26,.85); color: var(--neon); border: 1px solid var(--neon); box-shadow: 0 0 16px -2px var(--neon); font-size: 14px; font-weight: 800; font-style: italic; opacity: 0; transition: opacity .5s; white-space: nowrap; z-index: 4 }
   .stage-toast.show { opacity: 1; transition: none }
-  .stage-toast.down { background: var(--destructive); color: white }
+  .stage-toast.down { color: var(--danger); border-color: var(--danger); box-shadow: 0 0 16px -2px var(--danger) }
   .pad {
-    position: sticky; bottom: 0; height: 96px; border-radius: calc(var(--radius) * 2);
-    background: var(--foreground); color: var(--background); display: grid; place-items: center;
-    font-weight: 700; font-size: 16px; user-select: none; touch-action: none; cursor: pointer; border: 0; width: 100%;
+    position: sticky; bottom: 0; height: 96px; border-radius: 16px; display: grid; place-items: center;
+    background: #0c0a26; color: var(--neon); border: 2px solid var(--neon); box-shadow: 0 0 18px -4px var(--neon), inset 0 0 20px -8px var(--neon);
+    font: inherit; font-weight: 800; font-size: 17px; font-style: italic; letter-spacing: .04em; user-select: none; touch-action: none; cursor: pointer; width: 100%; z-index: 3;
+    transition: transform .06s, background .06s, box-shadow .06s;
   }
-  .pad.pressed { background: var(--primary); color: var(--primary-foreground) }
+  .pad.pressed { transform: scale(.97); background: color-mix(in oklch, var(--neon) 25%, #0c0a26); box-shadow: 0 0 34px var(--neon) }
   .pad small { display: block; font-weight: 500; opacity: .7; font-size: 12px; margin-top: 2px }
 
+  /* danger: last chances at ensemble stage 1 — must read at a glance */
+  @keyframes dangerblink { 0%, 100% { opacity: 1 } 50% { opacity: .25 } }
+  .lane-wrap.danger { background: linear-gradient(180deg, #1a0412 0%, #2a0620 60%, #3a0a24 100%); border-color: var(--danger);
+    box-shadow: inset 0 0 0 2px var(--danger), inset 0 0 calc(40px + var(--pulse, 0) * 40px) -6px var(--danger), 0 0 18px -4px var(--danger) }
+  .lane-wrap.danger .d-floor { --neon: var(--danger) }
+  .lane-wrap.danger .hitline { border-color: var(--danger); box-shadow: 0 0 calc(8px + var(--pulse, 0) * 26px) var(--danger) }
+  .lives.danger .muted { color: var(--danger); font-weight: 800 }
+  .lives.danger .dot:not(.used) { animation: dangerblink .6s ease-in-out infinite }
+  .pad.danger { border-color: var(--danger); color: var(--danger); box-shadow: 0 0 18px -4px var(--danger), inset 0 0 20px -8px var(--danger) }
+
   /* hit effects */
-  @keyframes burst { from { transform: translate(-50%,-50%) scale(.6); opacity: .9 } to { transform: translate(-50%,-50%) scale(2.1); opacity: 0 } }
+  @keyframes burst { from { transform: translate(-50%,-50%) scale(.6); opacity: .95 } to { transform: translate(-50%,-50%) scale(2.2); opacity: 0 } }
   @keyframes spark { from { transform: translate(-50%,-50%) translate(0,0) scale(1); opacity: 1 } to { transform: translate(-50%,-50%) translate(var(--dx),var(--dy)) scale(.3); opacity: 0 } }
-  @keyframes pop { 0% { transform: translate(-50%,-50%) scale(1.6) } 60% { transform: translate(-50%,-50%) scale(.95) } 100% { transform: translate(-50%,-50%) scale(1) } }
-  @keyframes bump { 0% { transform: scale(1.35) } 100% { transform: scale(1) } }
+  @keyframes pop { 0% { transform: translate(-50%,-50%) scale(1.7) } 60% { transform: translate(-50%,-50%) scale(.94) } 100% { transform: translate(-50%,-50%) scale(1) } }
+  @keyframes bump { 0% { transform: scale(1.4) } 100% { transform: scale(1) } }
   @keyframes shake { 0%,100% { transform: translateX(0) } 20% { transform: translateX(-7px) } 40% { transform: translateX(6px) } 60% { transform: translateX(-4px) } 80% { transform: translateX(3px) } }
-  @keyframes flashbg { from { opacity: .55 } to { opacity: 0 } }
-  @keyframes cardpulse { 0% { transform: scale(1.12); box-shadow: 0 0 0 6px color-mix(in oklch, var(--primary) 30%, transparent) } 100% { transform: scale(1) } }
-  .fx-ring { position: absolute; left: 50%; width: 96px; height: 96px; border-radius: 99px; border: 6px solid var(--primary); pointer-events: none; animation: burst .45s ease-out forwards }
-  .fx-ring.good { border-color: var(--foreground); border-width: 4px }
-  .fx-spark { position: absolute; left: 50%; width: 10px; height: 10px; border-radius: 99px; background: var(--primary); pointer-events: none; animation: spark .5s ease-out forwards }
-  .fx-flash { position: absolute; inset: 0; pointer-events: none; animation: flashbg .3s ease-out forwards }
-  .fx-flash.perfect { background: radial-gradient(circle at 50% 85%, color-mix(in oklch, var(--primary) 45%, transparent), transparent 60%) }
-  .fx-flash.miss { background: color-mix(in oklch, var(--destructive) 25%, transparent) }
-  .judge.show { animation: pop .25s ease-out }
+  @keyframes flashbg { from { opacity: .6 } to { opacity: 0 } }
+  @keyframes cardpulse { 0% { transform: scale(1.14) } 100% { transform: scale(1) } }
+  @keyframes stamp { 0% { transform: scale(2.4); opacity: 0 } 60% { transform: scale(.92); opacity: 1 } 100% { transform: scale(1) } }
+  .fx-ring { position: absolute; left: 50%; width: 96px; height: 96px; border-radius: 99px; border: 6px solid var(--neon); pointer-events: none; animation: burst .45s ease-out forwards; z-index: 3; box-shadow: 0 0 16px var(--neon) }
+  .fx-ring.good { border-width: 3px; opacity: .7 }
+  .fx-spark { position: absolute; left: 50%; width: 10px; height: 10px; border-radius: 99px; background: var(--neon); box-shadow: 0 0 8px var(--neon); pointer-events: none; animation: spark .5s ease-out forwards; z-index: 3 }
+  .fx-flash { position: absolute; inset: 0; pointer-events: none; animation: flashbg .3s ease-out forwards; z-index: 0 }
+  .fx-flash.perfect { background: radial-gradient(circle at 50% 88%, color-mix(in oklch, var(--neon) 55%, transparent), transparent 62%) }
+  .fx-flash.miss { background: color-mix(in oklch, var(--danger) 30%, transparent) }
   .bump { display: inline-block; animation: bump .2s ease-out }
   .lane-wrap.shake { animation: shake .3s }
   .inst.pulse { animation: cardpulse .5s ease-out }
-  .pad { transition: transform .06s, background .06s }
-  .pad.pressed { transform: scale(.97) }
-  .hitline { transition: transform .06s }
-  .hitline.pressed { transform: translate(-50%,-50%) scale(.9) }
+  @media (prefers-reduced-motion: reduce) {
+    .lane-wrap.shake { animation: none }
+    .fx-flash { animation-duration: .15s; opacity: .3 }
+    .lives.danger .dot:not(.used) { animation: none }
+  }
 
   /* scoreboard */
   .board-head { display: flex; align-items: center; gap: 8px }
-  .board-head h2 { margin: 0; font-size: 22px }
+  .board-head h2 { margin: 0; font-size: 24px; font-family: var(--display); font-style: italic; text-shadow: 0 0 16px rgba(61,245,255,.4) }
   .board { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none }
-  .board li { display: grid; grid-template-columns: 32px 1fr auto; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.2); background: var(--card) }
+  .board li { display: grid; grid-template-columns: 32px 1fr auto; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card) }
   .board li > span:nth-child(2) { min-width: 0 }
-  .board .pos { font-weight: 800; font-variant-numeric: tabular-nums; color: var(--muted-foreground) }
-  .board li:nth-child(-n+3) .pos { color: var(--primary) }
-  .board .nick { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .board .pos { font-family: var(--display); font-style: italic; font-variant-numeric: tabular-nums; color: var(--muted-foreground) }
+  .board li:nth-child(1) { border-color: var(--neon-1); box-shadow: 0 0 12px -4px var(--neon-1) } .board li:nth-child(1) .pos { color: var(--neon-1) }
+  .board li:nth-child(2) { border-color: var(--neon-2); box-shadow: 0 0 12px -4px var(--neon-2) } .board li:nth-child(2) .pos { color: var(--neon-2) }
+  .board li:nth-child(3) { border-color: var(--neon-3); box-shadow: 0 0 12px -4px var(--neon-3) } .board li:nth-child(3) .pos { color: var(--neon-3) }
+  .board .nick { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
   .board .meta { font-size: 12px; color: var(--muted-foreground) }
-  .board .pts { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right }
-  .board .pts small { display: block; font-weight: 500; font-size: 12px; color: var(--muted-foreground) }
+  .board .pts { font-family: var(--display); font-variant-numeric: tabular-nums; text-align: right }
+  .board .pts small { display: block; font-family: var(--font); font-weight: 500; font-size: 12px; color: var(--muted-foreground) }
   .empty { text-align: center; padding: 48px 16px }
 
   /* result */
-  .result-head { text-align: center; padding: 16px 0 0 }
-  .result-head .verdict { font-size: 14px; font-weight: 700 }
-  .result-head .rank { font-size: 88px; font-weight: 800; line-height: 1; margin: 8px 0 4px; letter-spacing: -0.04em }
-  .result-head .total { font-size: 32px; font-weight: 700; font-variant-numeric: tabular-nums }
-  .ens-result { display: flex; gap: 8px; margin-top: 8px }
+  .result-head { text-align: center; padding: 16px 0 0; display: grid; justify-items: center; gap: 4px }
+  .result-head .rank { font-family: var(--display); font-style: italic; font-size: 124px; line-height: 1; margin: 8px 0 0; background: linear-gradient(180deg, #fff 10%, #ffd36b 45%, #ff3d9a 80%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 18px rgba(255,61,154,.6)); padding: 0 12px }
+  .result-head .rank.over { background: linear-gradient(180deg, #fff 10%, #8b8fc0 80%); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 0 12px rgba(139,143,192,.4)) }
+  .result-head .rank.stamp { animation: stamp .45s cubic-bezier(.2,1.4,.4,1) both }
+  .result-head .total { font-family: var(--display); font-size: 34px; font-variant-numeric: tabular-nums }
+  .ens-result { display: flex; gap: 8px }
   .stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px }
-  .stat { text-align: center; padding: 12px 8px }
-  .stat b { display: block; font-size: 20px; font-variant-numeric: tabular-nums }
+  .stat { text-align: center; padding: 12px 6px }
+  .stat b { display: block; font-family: var(--display); font-size: 21px; font-variant-numeric: tabular-nums; color: var(--neon-3) }
   .stat span { font-size: 12px }
-  .judges { display: flex; justify-content: space-around; font-size: 14px; font-variant-numeric: tabular-nums }
-  .result-actions { margin-top: auto; display: grid; gap: 8px; position: sticky; bottom: 0; background: var(--background); padding-top: 8px }
+  .judges { display: flex; justify-content: space-around; font-size: 14px; font-variant-numeric: tabular-nums; padding: 6px 0 }
+  .result-actions { margin-top: auto; display: grid; gap: 8px; position: sticky; bottom: 0; padding-top: 8px; z-index: 3; background: linear-gradient(transparent, #0b0822 30%) }
 </style>
 
 <header class="sh-bar">
@@ -296,6 +324,29 @@
 
 <script>document.body.classList.add('sh-vp-390')</script>
 
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-cello" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 1.5v6"/><path d="M10.5 2.5h3"/>
+      <path d="M9.6 7.5c-2.3.4-2.9 2.7-1.6 4.2-1.9 1.4-2 4.6-.2 6.2 1.7 1.5 6.7 1.5 8.4 0 1.8-1.6 1.7-4.8-.2-6.2 1.3-1.5.7-3.8-1.6-4.2-1.4-.3-3.4-.3-4.8 0z"/>
+      <path d="M10 13.2c.3.6.3 1.6 0 2.3M14 13.2c-.3.6-.3 1.6 0 2.3"/><path d="M10.6 17h2.8"/><path d="M12 19.5v3"/>
+    </symbol>
+    <symbol id="i-violin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <g transform="rotate(35 12 12)">
+        <path d="M12 2v6"/><path d="M10.8 2.6h2.4"/>
+        <path d="M10.2 8c-1.8.3-2.3 2-1.2 3.2-1.4 1.1-1.5 3.5-.2 4.7 1.3 1.1 5.1 1.1 6.4 0 1.3-1.2 1.2-3.6-.2-4.7 1.1-1.2.6-2.9-1.2-3.2-1.1-.2-2.5-.2-3.6 0z"/>
+        <path d="M10.6 12.5c.2.5.2 1.2 0 1.7M13.4 12.5c-.2.5-.2 1.2 0 1.7"/>
+      </g>
+      <path d="M3 21 19.5 4.5"/>
+    </symbol>
+    <symbol id="i-drum" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <ellipse cx="12" cy="11" rx="8" ry="3"/>
+      <path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>
+      <path d="M6.5 13.6 8 19M12 14v6M17.5 13.6 16 19"/>
+      <path d="M5 2.5l5 7M19 2.5l-5 7"/>
+    </symbol>
+  </defs>
+</svg>
 <main class="sh-stage">
 
   <!-- ───────────── 시작 ───────────── -->
@@ -304,7 +355,7 @@
       <div class="start-hero">
         <div>
           <span class="badge" data-component="Badge">캐논 변주곡 · 약 2분</span>
-          <h1 style="margin-top:12px">버튼 하나로<br>캐논을 연주하세요</h1>
+          <h1 style="margin-top:12px">버튼 하나로<br><em>캐논</em>을 연주하세요</h1>
         </div>
         <ul class="howto">
           <li><span class="ic">●</span><span>원이 링에 닿을 때 <b>누르기</b></span></li>
@@ -339,19 +390,23 @@
         </div>
       </div>
       <div class="ensemble" data-component="new:EnsembleMeter">
-        <div class="inst" data-inst="0"><span class="mine-tag">내 파트</span><span class="em">🎻</span>첼로</div>
-        <div class="inst" data-inst="1"><span class="mine-tag">내 파트</span><span class="em">🥁</span>드럼</div>
-        <div class="inst" data-inst="2"><span class="mine-tag">내 파트</span><span class="em">🎶</span>바이올린</div>
+        <div class="inst" data-inst="0"><span class="mine-tag">내 파트</span><svg class="ico"><use href="#i-cello"/></svg>첼로</div>
+        <div class="inst" data-inst="1"><span class="mine-tag">내 파트</span><svg class="ico"><use href="#i-drum"/></svg>드럼</div>
+        <div class="inst" data-inst="2"><span class="mine-tag">내 파트</span><svg class="ico"><use href="#i-violin"/></svg>바이올린</div>
       </div>
       <div class="lives" id="lives"></div>
       <div class="lane-wrap" id="lane-wrap" data-component="new:NoteLane">
+        <div class="deco d-floor"></div>
+        <div class="deco d-sun"></div>
+        <div class="deco d-eq l"></div>
+        <div class="deco d-eq r"></div>
         <div class="lane"></div>
         <div id="notes"></div>
         <div class="hitline" id="hitline"></div>
         <div class="judge" id="judge"></div>
         <div class="stage-toast" id="stage-toast"></div>
       </div>
-      <button class="pad" id="pad" data-component="new:HitPad">누르기<small>스페이스 · 클릭 · 터치</small></button>
+      <button class="pad" id="pad" data-component="new:HitPad"><span>누르기<small>스페이스 · 클릭 · 터치</small></span></button>
     </div>
   </section>
 
@@ -393,9 +448,9 @@
       <div class="card" data-component="Card">
         <div class="muted" style="font-size:13px;margin-bottom:8px" id="r-ens-label">도달한 편성 · 3단계</div>
         <div class="ens-result" id="r-ens">
-          <div class="inst on"><span class="em">🎻</span>첼로</div>
-          <div class="inst on"><span class="em">🥁</span>드럼</div>
-          <div class="inst on"><span class="em">🎶</span>바이올린</div>
+          <div class="inst on"><svg class="ico"><use href="#i-cello"/></svg>첼로</div>
+          <div class="inst on"><svg class="ico"><use href="#i-drum"/></svg>드럼</div>
+          <div class="inst on"><svg class="ico"><use href="#i-violin"/></svg>바이올린</div>
         </div>
       </div>
       <div class="stats">
@@ -523,9 +578,9 @@
 
   // chart
   function buildChart() {
-    const notes = []; let t = 1.5;
+    const notes = [], secStart = []; let t = 1.5;
     SECTIONS.forEach((s, si) => {
-      const beat = 60 / s.bpm;
+      const beat = 60 / s.bpm; secStart.push(t);
       for (let i = 0; i < s.count; i++) {
         const n = { t, sec: si, i, kind: s.kind, len: s.kind === 'hold' ? beat * 1.5 : 0, state: 'pending' };
         notes.push(n);
@@ -533,7 +588,7 @@
       }
       t += beat;
     });
-    return { notes, end: t + 0.5 };
+    return { notes, secStart, end: t + 0.5 };
   }
 
   let g = null, raf = 0, ac = null, holdOsc = null;
@@ -566,8 +621,8 @@
   }
 
   function newGame() {
-    const { notes, end } = buildChart();
-    return { notes, end, t0: performance.now() / 1000, score: 0, combo: 0, maxCombo: 0, stage: 1, stageCombo: 0,
+    const { notes, secStart, end } = buildChart();
+    return { notes, secStart, end, t0: performance.now() / 1000, score: 0, combo: 0, maxCombo: 0, stage: 1, stageCombo: 0,
              lives: 3, p: 0, gd: 0, m: 0, maxStage: 1, holding: null, pressed: false, over: false, frozen: false };
   }
   const now = () => performance.now() / 1000 - g.t0;
@@ -633,7 +688,11 @@
   }
   function setPressed(on) { $('pad').classList.toggle('pressed', on); $('hitline').classList.toggle('pressed', on); }
 
-  function render(t) {
+  function pulseAt(t, sec) {
+    const beat = 60 / SECTIONS[sec].bpm, ph = (((t - g.secStart[sec]) / beat) % 1 + 1) % 1;
+    return (1 - ph) ** 4;
+  }
+  function render(t, pulseOverride) {
     const wrap = $('lane-wrap'), H = wrap.clientHeight, hitY = H - 64;
     $('hitline').style.top = hitY + 'px'; $('judge').style.top = (hitY - 80) + 'px';
     const html = [];
@@ -655,6 +714,11 @@
     }
     $('notes').innerHTML = html.join('');
     const sec = Math.min(SECTIONS.length - 1, (g.notes.find(n => n.state === 'pending' || n.state === 'holding') || { sec: 2 }).sec);
+    const scr = document.querySelector('[data-screen="play"] .screen');
+    scr.classList.remove('ens-1', 'ens-2', 'ens-3', 'sec-0', 'sec-1', 'sec-2');
+    scr.classList.add('ens-' + g.stage, 'sec-' + sec);
+    scr.style.setProperty('--pulse', (pulseOverride ?? pulseAt(t, sec)).toFixed(3));
+    scr.style.setProperty('--t', t.toFixed(3));
     hud(sec);
   }
   function hud(sec) {
@@ -668,7 +732,8 @@
       el.classList.toggle('mine', i === SECTIONS[sec].inst);
     });
     const danger = g.stage === 1;
-    $('lane-wrap').classList.toggle('danger', danger && g.lives < 3);
+    const risk = danger && g.lives < 3;
+    $('lane-wrap').classList.toggle('danger', risk); $('lives').classList.toggle('danger', risk); $('pad').classList.toggle('danger', risk);
     $('lives').innerHTML = danger
       ? `<span class="muted">남은 기회</span>` + [0, 1, 2].map(i => `<span class="dot ${i >= g.lives ? 'used' : ''}"></span>`).join('')
       : `<span class="muted">편성 ${g.stage}단계 · 다음 악기까지 ${g.stage < 3 ? 8 - g.stageCombo : '-'}</span>`;
@@ -692,14 +757,19 @@
     lastResult = { clear, score: g.score, maxCombo: g.maxCombo, p: g.p, gd: g.gd, m: g.m, stage: clear ? g.stage : 1, maxStage: g.maxStage, sec: clear ? 3 : sec + 1 };
     setTimeout(() => { prototypeShell.showScreen('result'); fillResult(lastResult); }, clear ? 300 : 600);
   }
-  let lastResult = null;
+  let lastResult = null, countRaf = 0;
   function rankOf(r) { const tot = r.p + r.gd + r.m || 1, ratio = (r.p + r.gd * .5) / tot;
     return !r.clear ? 'C' : ratio > .9 ? 'S' : ratio > .75 ? 'A' : ratio > .55 ? 'B' : 'C'; }
   function fillResult(r) {
     const tot = r.p + r.gd + r.m || 1;
     $('r-verdict').innerHTML = r.clear ? '<span class="badge badge-primary">클리어</span>' : '<span class="badge badge-destructive">게임 오버 · 모든 악기가 멈췄어요</span>';
-    $('r-rank').textContent = rankOf(r);
-    $('r-score').textContent = r.score.toLocaleString('ko-KR');
+    const rk = $('r-rank'); rk.textContent = rankOf(r); rk.classList.toggle('over', !r.clear);
+    rk.classList.remove('stamp'); void rk.offsetWidth; rk.classList.add('stamp');
+    cancelAnimationFrame(countRaf);
+    const el = $('r-score'), c0 = performance.now();
+    const tick = () => { const k = Math.min(1, (performance.now() - c0) / 700);
+      el.textContent = Math.round(r.score * (1 - (1 - k) ** 3)).toLocaleString('ko-KR'); if (k < 1) countRaf = requestAnimationFrame(tick); };
+    tick();
     $('r-ens-label').textContent = `도달한 최고 편성 · ${r.maxStage}단계`;
     document.querySelectorAll('#r-ens .inst').forEach((el, i) => el.classList.toggle('on', i < r.maxStage));
     $('r-combo').textContent = r.maxCombo;
@@ -715,7 +785,7 @@
   // presets: freeze the play field in a representative moment
   function freeze(preset) {
     cancelAnimationFrame(raf); stopHoldTone();
-    g = newGame(); g.frozen = true;
+    g = newGame(); g.frozen = true; $('judge').className = 'judge';
     let t;
     if (preset === '편성 3단계') { t = 25.2; g.stage = 3; g.combo = 21; g.maxCombo = 21; g.stageCombo = 5; g.score = 21480; }
     if (preset === '1단계 위험') { t = 9.4; g.stage = 1; g.lives = 1; g.combo = 0; g.score = 4120; }
@@ -724,15 +794,17 @@
     if (preset === '홀드 중') { const n = g.notes.find(n => n.kind === 'hold' && n.i === 2); t = n.t + n.len * .45;
       g.notes.forEach(m => { if (m.t < n.t) m.state = 'hit'; }); n.state = 'holding'; setPressed(true); }
     else setPressed(false);
-    render(t);
-    if (preset === '1단계 위험') flash($('judge'), 'miss', 'MISS'), $('judge').classList.add('show');
+    g.ft = t; render(t, 0.7);
+    const j = $('judge');
+    if (preset === '1단계 위험') { flash(j, 'miss', 'MISS'); clearTimeout(j._t); }
+    if (preset === '편성 3단계') { flash(j, 'perfect', 'PERFECT'); clearTimeout(j._t); }
   }
 
   window.onProtoState = (screen, state) => {
     if (screen === 'play') { state === 'Default' ? start0() : freeze(state); }
     if (screen === 'result') fillResult(state === '게임 오버' ? DEMO_OVER : (lastResult && lastResult.clear ? lastResult : DEMO_CLEAR));
   };
-  function start0() { if (!g || g.frozen || g.over) { g = newGame(); } setPressed(false); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); }
+  function start0() { if (!g || g.frozen || g.over) { g = newGame(); $('judge').className = 'judge'; } setPressed(false); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); }
 
   // inputs
   $('btn-start').onclick = start;
@@ -750,6 +822,10 @@
     e.preventDefault(); if (!e.repeat) press();
   });
   addEventListener('keyup', e => { if (e.code === 'Space' && prototypeShell.getScreen() === 'play') release(); });
+
+  new ResizeObserver(() => {
+    if (g && g.frozen && prototypeShell.getScreen() === 'play') { const j = $('judge'), keep = j.className; render(g.ft, 0.7); j.className = keep; }
+  }).observe($('lane-wrap'));
 
   show(location.hash.slice(1));
 })();
