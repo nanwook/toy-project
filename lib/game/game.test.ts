@@ -1,0 +1,251 @@
+import { describe, expect, it } from "vitest";
+
+import type { Chart, Note } from "@/lib/game/chart";
+import { Game } from "@/lib/game/game";
+
+/** A chart of taps one second apart, starting at t=1, in a single cello section. */
+function tapChart(count: number): Chart {
+  const notes: Note[] = Array.from({ length: count }, (_, i) => ({
+    id: i,
+    time: i + 1,
+    kind: "tap",
+    duration: 0,
+    section: 0,
+    step: i,
+  }));
+  return {
+    sections: [{ instrument: "cello", bpm: 60, kind: "tap", start: 0, end: count + 1 }],
+    notes,
+    end: count + 1,
+  };
+}
+
+function hitAll(game: Game, from: number, to: number) {
+  for (let t = from; t <= to; t++) {
+    game.advance(t);
+    game.press(t);
+    game.release(t + 0.05);
+  }
+}
+
+function missUntil(game: Game, noteTime: number) {
+  // Let the note slide past the judgment window without pressing.
+  return game.advance(noteTime + 0.5);
+}
+
+describe("판정", () => {
+  it("노트 시점에 정확히 누르면 Perfect다", () => {
+    const game = new Game(tapChart(1));
+    expect(game.press(1)).toContainEqual({ type: "judgment", judgment: "perfect", noteId: 0 });
+  });
+
+  it("노트 시점에서 0.1초 어긋나게 누르면 Good이다", () => {
+    const game = new Game(tapChart(1));
+    expect(game.press(1.1)).toContainEqual({ type: "judgment", judgment: "good", noteId: 0 });
+  });
+
+  it("판정 폭 밖에서 누르면 아무 판정도 나지 않는다", () => {
+    const game = new Game(tapChart(1));
+    expect(game.press(0.7)).toEqual([]);
+  });
+
+  it("누르지 않고 지나간 노트는 Miss다", () => {
+    const game = new Game(tapChart(2));
+    expect(missUntil(game, 1)).toContainEqual({ type: "judgment", judgment: "miss", noteId: 0 });
+  });
+
+  it("이미 판정한 노트는 다시 누를 수 없다", () => {
+    const game = new Game(tapChart(1));
+    game.press(1);
+    game.release(1.05);
+    expect(game.press(1.08)).toEqual([]);
+  });
+});
+
+describe("편성 단계", () => {
+  it("1단계에서 시작하고 Miss 없이 콤보 8을 쌓으면 2단계로 오른다", () => {
+    const game = new Game(tapChart(10));
+    expect(game.stage).toBe(1);
+    hitAll(game, 1, 7);
+    expect(game.stage).toBe(1);
+    expect(game.press(8)).toContainEqual({ type: "stage", from: 1, to: 2 });
+    expect(game.stage).toBe(2);
+  });
+
+  it("다시 콤보 8을 쌓으면 3단계가 되고, 그 이상은 오르지 않는다", () => {
+    const game = new Game(tapChart(30));
+    hitAll(game, 1, 16);
+    expect(game.stage).toBe(3);
+    hitAll(game, 17, 30);
+    expect(game.stage).toBe(3);
+  });
+
+  it("2단계 이상에서 Miss가 나면 한 단계 내려간다", () => {
+    const game = new Game(tapChart(20));
+    hitAll(game, 1, 16);
+    expect(missUntil(game, 17)).toContainEqual({ type: "stage", from: 3, to: 2 });
+    expect(game.stage).toBe(2);
+  });
+
+  it("단계가 바뀐 뒤 콤보를 처음부터 다시 8 쌓아야 다음 단계로 오른다", () => {
+    const game = new Game(tapChart(30));
+    hitAll(game, 1, 8); // stage 2
+    missUntil(game, 9); // back to stage 1
+    hitAll(game, 10, 16); // 7 hits
+    expect(game.stage).toBe(1);
+    game.press(17);
+    expect(game.stage).toBe(2);
+  });
+});
+
+describe("남은 기회와 게임 오버", () => {
+  it("1단계에서 Miss마다 남은 기회가 하나 줄고, 세 번째 Miss에 게임 오버가 된다", () => {
+    const game = new Game(tapChart(5));
+    expect(game.chances).toBe(3);
+    missUntil(game, 1);
+    expect(game.chances).toBe(2);
+    missUntil(game, 2);
+    expect(game.chances).toBe(1);
+    expect(missUntil(game, 3)).toContainEqual({ type: "gameOver" });
+    expect(game.status).toBe("gameOver");
+  });
+
+  it("게임 오버 뒤에는 입력과 진행이 무시된다", () => {
+    const game = new Game(tapChart(6));
+    missUntil(game, 1);
+    missUntil(game, 2);
+    missUntil(game, 3);
+    expect(game.press(4)).toEqual([]);
+    expect(game.advance(10)).toEqual([]);
+  });
+
+  it("2단계에서 1단계로 내려오면 남은 기회가 세 개로 복구된다", () => {
+    const game = new Game(tapChart(20));
+    missUntil(game, 1);
+    missUntil(game, 2); // chances 1
+    hitAll(game, 3, 10); // stage 2
+    missUntil(game, 11); // stage 1
+    expect(game.stage).toBe(1);
+    expect(game.chances).toBe(3);
+  });
+});
+
+describe("홀드", () => {
+  function holdChart(): Chart {
+    return {
+      sections: [{ instrument: "violin", bpm: 60, kind: "hold", start: 0, end: 6 }],
+      notes: [
+        { id: 0, time: 1, kind: "hold", duration: 1.5, section: 0, step: 0 },
+        { id: 1, time: 4, kind: "hold", duration: 1.5, section: 0, step: 1 },
+      ],
+      end: 6,
+    };
+  }
+
+  it("시작에 맞춰 누르고 끝에 맞춰 떼면 Perfect다", () => {
+    const game = new Game(holdChart());
+    expect(game.press(1)).toEqual([{ type: "holdStart", noteId: 0 }]);
+    expect(game.release(2.5)).toContainEqual({ type: "judgment", judgment: "perfect", noteId: 0 });
+  });
+
+  it("시작이나 끝 중 하나라도 조금 어긋나면 Good이다", () => {
+    const game = new Game(holdChart());
+    game.press(1.1);
+    expect(game.release(2.5)).toContainEqual({ type: "judgment", judgment: "good", noteId: 0 });
+  });
+
+  it("중간에 떼면 Miss다", () => {
+    const game = new Game(holdChart());
+    game.press(1);
+    expect(game.release(1.8)).toContainEqual({ type: "judgment", judgment: "miss", noteId: 0 });
+  });
+
+  it("끝을 지나서도 계속 누르고 있으면 Miss다", () => {
+    const game = new Game(holdChart());
+    game.press(1);
+    expect(game.advance(3)).toContainEqual({ type: "judgment", judgment: "miss", noteId: 0 });
+    expect(game.release(3.1)).toEqual([]);
+  });
+});
+
+describe("클리어와 결과", () => {
+  it("마지막 노트까지 게임 오버 없이 지나 곡이 끝나면 클리어다", () => {
+    const game = new Game(tapChart(3));
+    hitAll(game, 1, 3);
+    expect(game.advance(3.5)).toEqual([]);
+    expect(game.advance(4)).toContainEqual({ type: "clear" });
+    expect(game.status).toBe("clear");
+  });
+
+  it("Perfect가 Good보다, 높은 편성 단계가 낮은 단계보다 점수를 더 준다", () => {
+    const perfect = new Game(tapChart(1));
+    perfect.press(1);
+    const good = new Game(tapChart(1));
+    good.press(1.1);
+    expect(perfect.score).toBeGreaterThan(good.score);
+
+    const game = new Game(tapChart(10));
+    hitAll(game, 1, 8); // stage 2 reached at the 8th hit
+    const beforeStage2Hit = game.score;
+    game.press(9);
+    const stage2Gain = game.score - beforeStage2Hit;
+    const fresh = new Game(tapChart(1));
+    fresh.press(1);
+    expect(stage2Gain).toBeGreaterThan(fresh.score);
+  });
+
+  it("결과는 판정 수, 최고 콤보, 퍼펙트 비율, 최고 편성, 진행 구간을 집계한다", () => {
+    const game = new Game(tapChart(12));
+    hitAll(game, 1, 9); // 9 perfect, stage 2
+    game.press(10.1); // good
+    game.release(10.15);
+    missUntil(game, 11); // stage 1
+    hitAll(game, 12, 12);
+    game.advance(13);
+    const result = game.result();
+    expect(result).toMatchObject({
+      status: "clear",
+      perfect: 10,
+      good: 1,
+      miss: 1,
+      maxCombo: 10,
+      maxStage: 2,
+      sectionsReached: 1,
+    });
+    expect(result.perfectRate).toBeCloseTo(10 / 12);
+  });
+
+  it("모두 Perfect로 클리어하면 랭크 S다", () => {
+    const game = new Game(tapChart(4));
+    hitAll(game, 1, 4);
+    game.advance(5);
+    expect(game.result().rank).toBe("S");
+  });
+
+  it("게임 오버인 판의 랭크는 C이고 게임 오버가 난 구간까지를 진행 구간으로 센다", () => {
+    const chart: Chart = {
+      sections: [
+        { instrument: "cello", bpm: 60, kind: "tap", start: 0, end: 3 },
+        { instrument: "drums", bpm: 60, kind: "tap", start: 3, end: 8 },
+      ],
+      notes: [1, 2, 4, 5, 6].map((time, id) => ({
+        id,
+        time,
+        kind: "tap" as const,
+        duration: 0,
+        section: time < 3 ? 0 : 1,
+        step: id,
+      })),
+      end: 8,
+    };
+    const game = new Game(chart);
+    hitAll(game, 1, 2);
+    missUntil(game, 4);
+    missUntil(game, 5);
+    missUntil(game, 6);
+    const result = game.result();
+    expect(result.status).toBe("gameOver");
+    expect(result.rank).toBe("C");
+    expect(result.sectionsReached).toBe(2);
+  });
+});
