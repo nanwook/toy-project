@@ -25,3 +25,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - 실행 중인 앱의 런타임 검증은 `next-dev-loop` 스킬(`/_next/mcp` + `agent-browser`)로 한다. 브라우저 확인을 요구하는 다른 스킬(`implement`, `build-prototype` 등)도 같은 도구를 쓴다.
 - `agent-browser`를 세션에서 처음 쓰기 전에 `agent-browser skills get core`를 실행해 설치된 버전의 사용법을 읽고 따른다.
 - Playwright(`e2e/*.spec.ts`, `bun run test:e2e`)는 반복 실행할 E2E 테스트 코드 전용이다. 런타임 검증을 Playwright 스크립트로 대신하지 않는다.
+
+# Supabase
+
+- 점수판 기록은 Supabase(Postgres)에 저장한다. Supabase 클라이언트, 스키마, RLS 정책, 환경 변수를 다루는 작업을 시작할 때 공식 문서 색인 https://supabase.com/llms.txt 를 가져와 해당 주제의 최신 문서를 읽는다.
+- 가져온 문서는 설치된 `@supabase/supabase-js` 버전과 맞는지 대조한 뒤 적용한다. 학습 데이터나 저장소에 복사된 내용으로 대신하지 않는다.
+- 설치된 공식 스킬 `supabase`와 `supabase-postgres-best-practices`(supabase/agent-skills)를 함께 따른다. 갱신은 `skills update`로 한다.
