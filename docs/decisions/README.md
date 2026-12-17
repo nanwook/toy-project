@@ -4,4 +4,5 @@
 
 - [ui-composition](ui-composition.md) — Read when choosing UI components, page composition, visual tokens, or custom interface boundaries.
 - [dependency-versions](dependency-versions.md) — Read when upgrading dependencies, pinning versions, or wondering why TypeScript stays on 6.x.
+- [scoreboard](scoreboard.md) — Read when changing where scoreboard records live, nickname uniqueness, re-registration, or who can edit or delete records.
 - [skill-installation](skill-installation.md) — Read when installing, updating, or editing project skills, or wondering why `.claude/skills` holds copies instead of symlinks.

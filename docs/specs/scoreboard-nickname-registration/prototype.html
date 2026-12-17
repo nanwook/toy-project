@@ -1,0 +1,953 @@
+<!--
+  prototype shell: the review chrome every prototype starts from.
+
+  Keep this comment in the prototype you grow from here: it is the contract,
+  and later turns work from that file rather than from this one.
+
+  Contract (extend product screens; keep the review shell):
+  - Product:  .sh-stage contains only end-user product UI. Keep review notes,
+               rationale, instructions, and approval controls in conversation.
+  - Screens:  <section data-screen="slug" data-title="Label"> inside .sh-stage.
+               The selector, arrow keys, and #hash routing build themselves.
+               Use one option per product destination or distinct surface,
+               named by its product role. Keep baselines, variants, comparison
+               labels, steps, indexes, and progress out of names and states.
+               Links may use href="#slug".
+  - States:   "Default" is automatic. A screen declares only representative
+               presets in data-states="Empty,Error". Use natural, screen-specific
+               names. Reserve presets for important multi-step results, forced
+               data or errors, or materially different structure; keep one-click
+               and transient states as interactions. Use data-when="Empty" on
+               preset-only elements. Call prototypeShell.setState("Name") on
+               entry and setState("Default") on exit, including when repeated
+               actions cross a preset condition.
+  - Viewport: "vp (m)" cycles full / 390 / 768. The 390 preset is a
+               fixed-height, internally scrolling phone frame. Start a
+               mobile-first prototype by adding class="sh-vp-390" to <body>
+               (or a bootstrap classList.add before the chrome script runs).
+  - Pinning:  keep in-frame bars (tab bars, CTAs) inside the phone with
+               position: sticky; position: fixed pins to the browser window.
+  - Tokens:   replace the project-tokens block with project tokens copied
+               verbatim. Map differing names to --background, --foreground, and
+               --font afterwards; replace network fonts with a system stack and
+               note that substitution. Without a design system, keep this
+               palette as the finished style. When the project ships dark
+               tokens, copy them under .sh-theme-dark, which the shell sets
+               on both the root element and body, so :root.sh-theme-dark and
+               body.sh-theme-dark work too. A .dark class or a
+               prefers-color-scheme media query copied verbatim would follow
+               the reviewer's system instead of the toggle.
+  - Theme:    the light / dark switch (t) changes the product surface only.
+               It appears only when a .sh-theme-dark rule declares dark tokens,
+               so a prototype without them carries no theme control. Prototypes
+               always load light; the review bar keeps its own dark styling in
+               both themes so it still reads as chrome.
+  - Placeholders: .wf-pic stands in for pictures the prototype has no real
+               files for. Use real text everywhere text belongs.
+
+  - Chrome:   Keep exactly the screen selector, selected-screen state selector,
+               viewport cycle, and theme toggle.
+
+  Self-contained by design: no build, no framework, no network.
+
+  Note: the approved neon arcade direction gives the game surface its own
+  always-dark palette scoped to .sh-stage, so the project's dark tokens are not
+  copied and no theme toggle appears.
+-->
+<meta charset="utf-8">
+<title>캐논 원버튼 · 점수판과 별명 등록 프로토타입</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  /* ── project tokens: copied verbatim from app/globals.css ── */
+  :root {
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.148 0.004 228.8);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.148 0.004 228.8);
+    --primary: oklch(0.488 0.243 264.376);
+    --primary-foreground: oklch(0.97 0.014 254.604);
+    --secondary: oklch(0.967 0.001 286.375);
+    --secondary-foreground: oklch(0.21 0.006 285.885);
+    --muted: oklch(0.963 0.002 197.1);
+    --muted-foreground: oklch(0.56 0.021 213.5);
+    --accent: oklch(0.963 0.002 197.1);
+    --accent-foreground: oklch(0.218 0.008 223.9);
+    --destructive: oklch(0.577 0.245 27.325);
+    --border: oklch(0.925 0.005 214.3);
+    --input: oklch(0.925 0.005 214.3);
+    --ring: oklch(0.723 0.014 214.4);
+    --chart-1: oklch(0.872 0.007 219.6);
+    --chart-2: oklch(0.56 0.021 213.5);
+    --chart-3: oklch(0.45 0.017 213.2);
+    --chart-4: oklch(0.378 0.015 216);
+    --chart-5: oklch(0.275 0.011 216.9);
+    --radius: 0.625rem;
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.148 0.004 228.8);
+    /* mapped: Geist (network font) replaced with a system stack */
+    --font: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  }
+
+  /* ── review chrome (sh-*): keep; extend product styles elsewhere ── */
+  * { box-sizing: border-box }
+  body {
+    margin: 0; padding: 0 0 40px;
+    background: var(--background, #f6f6f6); color: var(--foreground, #3a3a3a);
+    font-family: var(--font, system-ui, sans-serif);
+  }
+  .sh-bar {
+    position: sticky; top: 0; z-index: 999;
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+    padding: 8px 12px; background: #191a1c; color: #d7d7d7;
+    font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .sh-bar b, .sh-control-label { color: #8a8f98; font-weight: 500 }
+  .sh-control { display: inline-flex; gap: 5px; align-items: center }
+  .sh-bar button {
+    border: 1px solid #3a3d42; background: none; color: inherit;
+    font: inherit; padding: 2px 9px; border-radius: 99px; cursor: pointer;
+  }
+  .sh-bar select {
+    width: 170px; border: 1px solid #3a3d42; background: #232428; color: inherit;
+    font: inherit; padding: 3px 28px 3px 9px; border-radius: 7px; cursor: pointer;
+    color-scheme: dark;
+  }
+  #sh-screen { width: 190px }
+  .sh-bar button.on { background: #d7d7d7; color: #191a1c; border-color: #d7d7d7 }
+  .sh-theme { display: inline-flex; border: 1px solid #3a3d42; border-radius: 99px; overflow: hidden }
+  .sh-theme button { border: 0; border-radius: 0; padding: 2px 10px }
+  .sh-spacer { flex: 1 }
+  .sh-stage { max-width: 960px; margin: 0 auto; padding: 12px 16px 0 }
+  [hidden] { display: none !important }
+
+  /* viewport presets */
+  .sh-vp-390 .sh-stage {
+    max-width: 390px; background: var(--background, #f6f6f6);
+    border: 10px solid #191a1c; border-radius: 28px;
+    padding: 16px 12px; height: min(844px, calc(100dvh - 52px));
+    overflow-y: auto; margin-top: 12px;
+  }
+  .sh-vp-768 .sh-stage {
+    max-width: 768px; border: 1px solid #c4c4c4; border-radius: 12px;
+    padding: 16px; margin-top: 12px;
+  }
+
+  /* placeholders */
+  .wf-pic  { border-radius: 4px; background:
+             repeating-linear-gradient(45deg, #e9e9e9, #e9e9e9 6px, #f2f2f2 6px, #f2f2f2 12px) }
+  .sh-theme-dark .wf-pic { background: repeating-linear-gradient(45deg,
+             color-mix(in srgb, var(--foreground) 16%, transparent) 0 6px,
+             color-mix(in srgb, var(--foreground) 8%, transparent) 6px 12px) }
+
+  /* ── product styles: neon arcade game surface (always dark, its own scoped palette) ── */
+  .sh-stage {
+    --background: #07061a; --foreground: #eef0ff; --muted-foreground: #8b8fc0;
+    --card: #110f2e; --card-foreground: #eef0ff; --border: #2a2760;
+    --primary: #ff3d9a; --primary-foreground: #ffffff;
+    --destructive: #ff3b5c; --danger: #ff3b5c;
+    --neon-1: #ffb347; --neon-2: #ff3d9a; --neon-3: #3df5ff; --neon: var(--neon-1);
+    --display: "Arial Black", "Segoe UI Black", "Helvetica Neue", Impact, system-ui, sans-serif;
+    --fx: var(--neon);
+    background: radial-gradient(100% 50% at 50% 100%, #1c0f44 0%, #07061a 70%); color: var(--foreground);
+  }
+  body:not(.sh-vp-390):not(.sh-vp-768) .sh-stage { border-radius: 20px; margin-top: 12px; padding-bottom: 16px }
+  .screen { max-width: 440px; margin: 0 auto; min-height: 720px; display: flex; flex-direction: column; gap: 14px }
+  .sh-vp-390 .screen { min-height: 100% }
+  .screen.sec-1 { --neon: var(--neon-2) } .screen.sec-2 { --neon: var(--neon-3) }
+  .ico { width: 1em; height: 1em; display: block }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid transparent; border-radius: 10px; font: inherit; font-weight: 700; cursor: pointer; padding: 10px 16px }
+  .btn-primary { background: linear-gradient(90deg, var(--neon-2), #8a3dff); color: #fff; font-style: italic; letter-spacing: .02em; box-shadow: 0 0 24px rgba(255,61,154,.55), inset 0 1px 0 rgba(255,255,255,.3) }
+  .btn-outline { background: transparent; color: var(--neon-3); border-color: var(--neon-3); box-shadow: 0 0 10px rgba(61,245,255,.25) }
+  .btn-lg { padding: 16px 20px; font-size: 18px; width: 100% }
+  .muted { color: var(--muted-foreground) }
+  .card { background: var(--card); color: var(--card-foreground); border: 1px solid var(--border); border-radius: 12px; padding: 14px }
+  .badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 4px; font-size: 12px; font-weight: 800; width: fit-content; background: transparent; border: 1px solid var(--neon-3); color: var(--neon-3); letter-spacing: .06em; box-shadow: 0 0 10px rgba(61,245,255,.35) }
+  .badge-primary { background: var(--neon-3); color: #07061a; box-shadow: 0 0 14px var(--neon-3) }
+  .badge-destructive { border-color: var(--danger); color: var(--danger); box-shadow: 0 0 10px rgba(255,59,92,.4) }
+
+  /* start */
+  .start-hero { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 24px; padding: 24px 4px }
+  .start-hero h1 { font-family: var(--display); font-size: 38px; font-style: italic; line-height: 1.15; margin: 0; letter-spacing: -0.02em; text-shadow: 0 0 24px rgba(255,61,154,.5) }
+  .start-hero h1 em { font-style: italic; color: var(--neon-2) }
+  .start-hero p { margin: 0; font-size: 16px; line-height: 1.6 }
+  .howto { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none }
+  .howto li { display: flex; gap: 12px; align-items: center; font-size: 15px }
+  .howto .ic { width: 38px; height: 38px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--neon-3); display: grid; place-items: center; font-size: 18px; flex: none }
+  .sections { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 13px }
+
+  /* play: HUD */
+  .section-bar { display: flex; gap: 6px }
+  .section-bar span { flex: 1; height: 5px; border-radius: 2px; background: var(--border); transform: skewX(-20deg) }
+  .section-bar span.done { background: color-mix(in oklch, var(--neon) 40%, transparent) }
+  .section-bar span.now { background: var(--neon); box-shadow: 0 0 12px var(--neon) }
+  .hud { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px }
+  .hud .score { font-family: var(--display); font-style: italic; font-size: 30px; font-variant-numeric: tabular-nums; line-height: 1 }
+  .hud .label { font-size: 12px; margin-bottom: 4px }
+  .hud .combo { text-align: right }
+  .hud .combo .score { color: var(--neon); text-shadow: 0 0 14px var(--neon) }
+
+  /* ensemble meter */
+  .ensemble { display: flex; gap: 8px }
+  .inst { flex: 1; position: relative; padding: 9px 6px 8px; text-align: center; font-size: 13px; font-weight: 700; background: var(--card); border: 1px solid var(--border); border-radius: 10px; color: var(--muted-foreground); opacity: .45; transition: opacity .25s, color .25s, box-shadow .25s, border-color .25s }
+  .inst[data-inst="0"], .ens-result .inst:nth-child(1) { --c: var(--neon-1) }
+  .inst[data-inst="1"], .ens-result .inst:nth-child(2) { --c: var(--neon-2) }
+  .inst[data-inst="2"], .ens-result .inst:nth-child(3) { --c: var(--neon-3) }
+  .inst .ico { width: 26px; height: 26px; margin: 0 auto 3px }
+  .inst.on { opacity: 1; color: var(--foreground); border-color: var(--c); box-shadow: 0 0 14px -2px var(--c), inset 0 0 14px -6px var(--c) }
+  .inst.on .ico { color: var(--c); filter: drop-shadow(0 0 4px var(--c)) }
+  .inst .mine-tag { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); font-size: 10px; font-weight: 900; padding: 1px 7px; border-radius: 4px; background: var(--c); color: #07061a; white-space: nowrap; display: none }
+  .inst.mine .mine-tag { display: block }
+
+  /* lives */
+  .lives { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; min-height: 22px }
+  .lives .dot { width: 10px; height: 10px; border-radius: 2px; transform: rotate(45deg); background: var(--danger); box-shadow: 0 0 10px var(--danger) }
+  .lives .dot.used { background: var(--border); box-shadow: none }
+
+  /* lane */
+  .lane-wrap { flex: 1; min-height: 340px; position: relative; border-radius: 16px; background: linear-gradient(180deg, #05041a 0%, #0f0a35 60%, #1d0d46 100%); border: 1px solid var(--border); overflow: hidden; touch-action: none; user-select: none; cursor: pointer; isolation: isolate; transition: background .3s }
+  .deco { position: absolute; pointer-events: none }
+  .d-floor { left: -50%; right: -50%; bottom: 0; height: 45%; transform: perspective(200px) rotateX(62deg); transform-origin: bottom;
+    background-image: linear-gradient(color-mix(in oklch, var(--neon) 60%, transparent) 1.5px, transparent 1.5px), linear-gradient(90deg, color-mix(in oklch, var(--neon) 45%, transparent) 1.5px, transparent 1.5px);
+    background-size: 40px 40px; background-position: 0 calc(var(--t, 0) * 80px); opacity: .55; mask-image: linear-gradient(transparent, #000 60%) }
+  .d-sun { left: 50%; bottom: 40%; width: 180px; height: 90px; transform: translateX(-50%); border-radius: 180px 180px 0 0; background: linear-gradient(180deg, #ffd36b, #ff3d9a 70%); opacity: 0; transition: opacity .6s; mask-image: repeating-linear-gradient(180deg, #000 0 10px, transparent 10px 14px) }
+  .ens-2 .d-sun, .ens-3 .d-sun { opacity: .35 }
+  /* equalizer bars: one column per instrument, lit while that instrument plays */
+  .d-eq { top: 10%; bottom: 10%; width: 54px; opacity: .9;
+    background: repeating-linear-gradient(180deg, var(--neon-1) 0 8px, transparent 8px 12px) 0 0/14px 100% no-repeat,
+                repeating-linear-gradient(180deg, var(--neon-2) 0 8px, transparent 8px 12px) 20px 0/14px 100% no-repeat,
+                repeating-linear-gradient(180deg, var(--neon-3) 0 8px, transparent 8px 12px) 40px 0/14px 100% no-repeat;
+    mask-image: linear-gradient(0deg, #000 calc(var(--lv, 30%) + var(--pulse, 0) * 45%), transparent calc(var(--lv, 30%) + var(--pulse, 0) * 45%)) }
+  .d-eq.l { left: 14px; --lv: 32% } .d-eq.r { right: 14px; --lv: 24% }
+  /* unlit instrument columns are dimmed by an overlay per column */
+  .d-eq::before, .d-eq::after, .d-eq i { content: ""; position: absolute; top: 0; bottom: 0; width: 14px; background: #07061a; opacity: .82; transition: opacity .4s }
+  .d-eq i { left: 0; opacity: 0 } .d-eq::before { left: 20px } .d-eq::after { left: 40px }
+  .ens-2 .d-eq::before, .ens-3 .d-eq::before, .ens-3 .d-eq::after { opacity: 0 }
+  .lane { position: absolute; left: 50%; top: 0; bottom: 0; width: 92px; transform: translateX(-50%); background: linear-gradient(90deg, transparent, color-mix(in oklch, var(--neon) 12%, transparent), transparent); border-left: 1px solid color-mix(in oklch, var(--neon) 50%, transparent); border-right: 1px solid color-mix(in oklch, var(--neon) 50%, transparent); box-shadow: 0 0 20px -6px var(--neon) }
+  .hitline { position: absolute; left: 50%; width: 96px; height: 96px; transform: translate(-50%, -50%); border-radius: 99px; border: 3px solid var(--neon); box-shadow: 0 0 calc(8px + var(--pulse, 0) * 26px) var(--neon), inset 0 0 12px color-mix(in oklch, var(--neon) 50%, transparent); z-index: 2; transition: transform .06s }
+  .hitline.pressed { background: color-mix(in oklch, var(--neon) 30%, transparent); transform: translate(-50%,-50%) scale(.9) }
+  .note { position: absolute; left: 50%; width: 64px; height: 64px; transform: translate(-50%, -50%); border-radius: 99px; z-index: 1; background: radial-gradient(circle, #fff 0 22%, var(--neon) 45%, color-mix(in oklch, var(--neon) 30%, transparent) 70%); box-shadow: 0 0 22px var(--neon) }
+  .note.hold-body { width: 40px; border-radius: 6px; transform: translateX(-50%); background: linear-gradient(180deg, transparent, color-mix(in oklch, var(--neon) 55%, transparent)); box-shadow: 0 0 14px -4px var(--neon) }
+  .note.hold-body.active { background: linear-gradient(180deg, color-mix(in oklch, var(--neon) 30%, transparent), var(--neon)) }
+  .judge { position: absolute; left: 50%; transform: translate(-50%, -50%); font-family: var(--display); font-style: italic; font-size: 32px; letter-spacing: .02em; pointer-events: none; opacity: 0; transition: opacity .35s; z-index: 4; white-space: nowrap }
+  .judge.show { opacity: 1; transition: none; animation: pop .25s ease-out }
+  .judge.perfect { color: #fff; text-shadow: -2px 0 var(--neon-2), 2px 0 var(--neon-3), 0 0 22px var(--neon) }
+  .judge.good { color: var(--neon-3); text-shadow: 0 0 12px var(--neon-3) }
+  .judge.miss { color: var(--danger); text-shadow: 0 0 14px var(--danger) }
+  .stage-toast { position: absolute; left: 50%; top: 16%; transform: translateX(-50%); padding: 6px 14px; border-radius: 6px; background: rgba(7,6,26,.85); color: var(--neon); border: 1px solid var(--neon); box-shadow: 0 0 16px -2px var(--neon); font-size: 14px; font-weight: 800; font-style: italic; opacity: 0; transition: opacity .5s; white-space: nowrap; z-index: 4 }
+  .stage-toast.show { opacity: 1; transition: none }
+  .stage-toast.down { color: var(--danger); border-color: var(--danger); box-shadow: 0 0 16px -2px var(--danger) }
+  .pad {
+    position: sticky; bottom: 0; height: 96px; border-radius: 16px; display: grid; place-items: center;
+    background: #0c0a26; color: var(--neon); border: 2px solid var(--neon); box-shadow: 0 0 18px -4px var(--neon), inset 0 0 20px -8px var(--neon);
+    font: inherit; font-weight: 800; font-size: 17px; font-style: italic; letter-spacing: .04em; user-select: none; touch-action: none; cursor: pointer; width: 100%; z-index: 3;
+    transition: transform .06s, background .06s, box-shadow .06s;
+  }
+  .pad.pressed { transform: scale(.97); background: color-mix(in oklch, var(--neon) 25%, #0c0a26); box-shadow: 0 0 34px var(--neon) }
+  .pad small { display: block; font-weight: 500; opacity: .7; font-size: 12px; margin-top: 2px }
+
+  /* danger: last chances at ensemble stage 1 — must read at a glance */
+  @keyframes dangerblink { 0%, 100% { opacity: 1 } 50% { opacity: .25 } }
+  .lane-wrap.danger { background: linear-gradient(180deg, #1a0412 0%, #2a0620 60%, #3a0a24 100%); border-color: var(--danger);
+    box-shadow: inset 0 0 0 2px var(--danger), inset 0 0 calc(40px + var(--pulse, 0) * 40px) -6px var(--danger), 0 0 18px -4px var(--danger) }
+  .lane-wrap.danger .d-floor { --neon: var(--danger) }
+  .lane-wrap.danger .hitline { border-color: var(--danger); box-shadow: 0 0 calc(8px + var(--pulse, 0) * 26px) var(--danger) }
+  .lives.danger .muted { color: var(--danger); font-weight: 800 }
+  .lives.danger .dot:not(.used) { animation: dangerblink .6s ease-in-out infinite }
+  .pad.danger { border-color: var(--danger); color: var(--danger); box-shadow: 0 0 18px -4px var(--danger), inset 0 0 20px -8px var(--danger) }
+
+  /* hit effects */
+  @keyframes burst { from { transform: translate(-50%,-50%) scale(.6); opacity: .95 } to { transform: translate(-50%,-50%) scale(2.2); opacity: 0 } }
+  @keyframes spark { from { transform: translate(-50%,-50%) translate(0,0) scale(1); opacity: 1 } to { transform: translate(-50%,-50%) translate(var(--dx),var(--dy)) scale(.3); opacity: 0 } }
+  @keyframes pop { 0% { transform: translate(-50%,-50%) scale(1.7) } 60% { transform: translate(-50%,-50%) scale(.94) } 100% { transform: translate(-50%,-50%) scale(1) } }
+  @keyframes bump { 0% { transform: scale(1.4) } 100% { transform: scale(1) } }
+  @keyframes shake { 0%,100% { transform: translateX(0) } 20% { transform: translateX(-7px) } 40% { transform: translateX(6px) } 60% { transform: translateX(-4px) } 80% { transform: translateX(3px) } }
+  @keyframes flashbg { from { opacity: .6 } to { opacity: 0 } }
+  @keyframes cardpulse { 0% { transform: scale(1.14) } 100% { transform: scale(1) } }
+  @keyframes stamp { 0% { transform: scale(2.4); opacity: 0 } 60% { transform: scale(.92); opacity: 1 } 100% { transform: scale(1) } }
+  .fx-ring { position: absolute; left: 50%; width: 96px; height: 96px; border-radius: 99px; border: 6px solid var(--neon); pointer-events: none; animation: burst .45s ease-out forwards; z-index: 3; box-shadow: 0 0 16px var(--neon) }
+  .fx-ring.good { border-width: 3px; opacity: .7 }
+  .fx-spark { position: absolute; left: 50%; width: 10px; height: 10px; border-radius: 99px; background: var(--neon); box-shadow: 0 0 8px var(--neon); pointer-events: none; animation: spark .5s ease-out forwards; z-index: 3 }
+  .fx-flash { position: absolute; inset: 0; pointer-events: none; animation: flashbg .3s ease-out forwards; z-index: 0 }
+  .fx-flash.perfect { background: radial-gradient(circle at 50% 88%, color-mix(in oklch, var(--neon) 55%, transparent), transparent 62%) }
+  .fx-flash.miss { background: color-mix(in oklch, var(--danger) 30%, transparent) }
+  .bump { display: inline-block; animation: bump .2s ease-out }
+  .lane-wrap.shake { animation: shake .3s }
+  .inst.pulse { animation: cardpulse .5s ease-out }
+  @media (prefers-reduced-motion: reduce) {
+    .lane-wrap.shake { animation: none }
+    .fx-flash { animation-duration: .15s; opacity: .3 }
+    .lives.danger .dot:not(.used) { animation: none }
+  }
+
+  /* scoreboard */
+  .board-head { display: flex; align-items: center; gap: 8px }
+  .board-head h2 { margin: 0; font-size: 24px; font-family: var(--display); font-style: italic; text-shadow: 0 0 16px rgba(61,245,255,.4) }
+  .board { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none }
+  .board li { display: grid; grid-template-columns: 32px 1fr auto; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card) }
+  .board li > span:nth-child(2) { min-width: 0 }
+  .board .pos { font-family: var(--display); font-style: italic; font-variant-numeric: tabular-nums; color: var(--muted-foreground) }
+  .board li:nth-child(1) { border-color: var(--neon-1); box-shadow: 0 0 12px -4px var(--neon-1) } .board li:nth-child(1) .pos { color: var(--neon-1) }
+  .board li:nth-child(2) { border-color: var(--neon-2); box-shadow: 0 0 12px -4px var(--neon-2) } .board li:nth-child(2) .pos { color: var(--neon-2) }
+  .board li:nth-child(3) { border-color: var(--neon-3); box-shadow: 0 0 12px -4px var(--neon-3) } .board li:nth-child(3) .pos { color: var(--neon-3) }
+  .board .nick { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .board .meta { font-size: 12px; color: var(--muted-foreground) }
+  .board .pts { font-family: var(--display); font-variant-numeric: tabular-nums; text-align: right }
+  .board .pts small { display: block; font-family: var(--font); font-weight: 500; font-size: 12px; color: var(--muted-foreground) }
+  .empty { text-align: center; padding: 48px 16px }
+  .board li.me { border-color: #fff; background: linear-gradient(90deg, rgba(255,61,154,.2), rgba(61,245,255,.1)); box-shadow: 0 0 16px -2px rgba(255,255,255,.55) }
+  .board li.me .pos { color: #fff }
+  .board .nick-line { display: flex; align-items: center; min-width: 0 }
+  .board .nick-line .nick { min-width: 0 }
+  .board .nick-line .badge { flex: none; margin-left: 6px; padding: 1px 7px; font-size: 11px }
+  .board-note { font-size: 12px; text-align: center; margin: 0 }
+  .skel { border-radius: 10px; background: var(--card); border: 1px solid var(--border); height: 58px; animation: skel 1.1s ease-in-out infinite alternate }
+  @keyframes skel { from { opacity: .45 } to { opacity: 1 } }
+  .alert { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--danger); border-radius: 12px; background: rgba(255,59,92,.08); box-shadow: 0 0 14px -4px var(--danger); color: var(--foreground); font-size: 14px }
+  .alert b { color: var(--danger) }
+  .btn-secondary { background: #1a1840; color: var(--foreground); border-color: var(--border) }
+  .btn-sm { padding: 6px 12px; font-size: 14px }
+  .btn[disabled] { opacity: .5; cursor: not-allowed; box-shadow: none }
+
+  /* registration */
+  .reg { display: grid; gap: 10px }
+  .field-label { font-size: 14px; font-weight: 700; color: var(--neon-3); letter-spacing: .02em }
+  .reg-row { display: flex; gap: 8px; margin-top: 6px }
+  .input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: #07061a; color: var(--foreground); color-scheme: dark }
+  .input::placeholder { color: var(--muted-foreground) }
+  .input:focus-visible { outline: none; border-color: var(--neon-3); box-shadow: 0 0 0 2px rgba(61,245,255,.3), 0 0 14px -2px var(--neon-3) }
+  .input.invalid { border-color: var(--danger); box-shadow: 0 0 10px -2px var(--danger) }
+  .input.invalid:focus-visible { border-color: var(--danger); box-shadow: 0 0 0 2px rgba(255,59,92,.3), 0 0 14px -2px var(--danger) }
+  .input[disabled] { opacity: .6 }
+  .field-help { font-size: 12px; margin: 6px 0 0; line-height: 1.5 }
+  .field-error { font-size: 13px; font-weight: 700; margin: 6px 0 0; color: var(--danger) }
+  .reg-done { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap }
+  .reg-done .who { min-width: 0; display: grid; gap: 2px }
+  .reg-done .who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px }
+  .reg-done .who .pos-n { display: inline; font-size: 13px; color: var(--neon-3); text-shadow: 0 0 8px var(--neon-3) }
+
+  /* result */
+  .result-head { text-align: center; padding: 16px 0 0; display: grid; justify-items: center; gap: 4px }
+  .result-head .rank { font-family: var(--display); font-style: italic; font-size: 124px; line-height: 1; margin: 8px 0 0; background: linear-gradient(180deg, #fff 10%, #ffd36b 45%, #ff3d9a 80%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 18px rgba(255,61,154,.6)); padding: 0 12px }
+  .result-head .rank.over { background: linear-gradient(180deg, #fff 10%, #8b8fc0 80%); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 0 12px rgba(139,143,192,.4)) }
+  .result-head .rank.stamp { animation: stamp .45s cubic-bezier(.2,1.4,.4,1) both }
+  .result-head .total { font-family: var(--display); font-size: 34px; font-variant-numeric: tabular-nums }
+  .ens-result { display: flex; gap: 8px }
+  .stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px }
+  .stat { text-align: center; padding: 12px 6px }
+  .stat b { display: block; font-family: var(--display); font-size: 21px; font-variant-numeric: tabular-nums; color: var(--neon-3) }
+  .stat span { font-size: 12px }
+  .judges { display: flex; justify-content: space-around; font-size: 14px; font-variant-numeric: tabular-nums; padding: 6px 0 }
+  .result-actions { margin-top: auto; display: grid; gap: 8px; position: sticky; bottom: 0; padding-top: 8px; z-index: 3; background: linear-gradient(transparent, #0b0822 30%) }
+</style>
+
+<header class="sh-bar">
+  <b>proto</b>
+  <label class="sh-control"><span class="sh-control-label">screen</span><select id="sh-screen"></select></label>
+  <span class="sh-spacer"></span>
+  <label class="sh-control"><span class="sh-control-label">state</span><select id="sh-state"></select></label>
+  <button id="sh-vp">vp: full (m)</button>
+  <div class="sh-theme" id="sh-theme" role="group" aria-label="theme (t)" hidden>
+    <button data-theme="light">light</button><button data-theme="dark">dark</button>
+  </div>
+</header>
+
+<script>document.body.classList.add('sh-vp-390')</script>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-cello" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 1.5v6"/><path d="M10.5 2.5h3"/>
+      <path d="M9.6 7.5c-2.3.4-2.9 2.7-1.6 4.2-1.9 1.4-2 4.6-.2 6.2 1.7 1.5 6.7 1.5 8.4 0 1.8-1.6 1.7-4.8-.2-6.2 1.3-1.5.7-3.8-1.6-4.2-1.4-.3-3.4-.3-4.8 0z"/>
+      <path d="M10 13.2c.3.6.3 1.6 0 2.3M14 13.2c-.3.6-.3 1.6 0 2.3"/><path d="M10.6 17h2.8"/><path d="M12 19.5v3"/>
+    </symbol>
+    <symbol id="i-violin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <g transform="rotate(35 12 12)">
+        <path d="M12 2v6"/><path d="M10.8 2.6h2.4"/>
+        <path d="M10.2 8c-1.8.3-2.3 2-1.2 3.2-1.4 1.1-1.5 3.5-.2 4.7 1.3 1.1 5.1 1.1 6.4 0 1.3-1.2 1.2-3.6-.2-4.7 1.1-1.2.6-2.9-1.2-3.2-1.1-.2-2.5-.2-3.6 0z"/>
+        <path d="M10.6 12.5c.2.5.2 1.2 0 1.7M13.4 12.5c-.2.5-.2 1.2 0 1.7"/>
+      </g>
+      <path d="M3 21 19.5 4.5"/>
+    </symbol>
+    <symbol id="i-drum" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <ellipse cx="12" cy="11" rx="8" ry="3"/>
+      <path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>
+      <path d="M6.5 13.6 8 19M12 14v6M17.5 13.6 16 19"/>
+      <path d="M5 2.5l5 7M19 2.5l-5 7"/>
+    </symbol>
+  </defs>
+</svg>
+<main class="sh-stage">
+
+  <!-- ───────────── 시작 ───────────── -->
+  <section data-screen="start" data-title="시작">
+    <div class="screen">
+      <div class="start-hero">
+        <div>
+          <span class="badge" data-component="Badge">캐논 변주곡 · 약 2분</span>
+          <h1 style="margin-top:12px">버튼 하나로<br><em>캐논</em>을 연주하세요</h1>
+        </div>
+        <ul class="howto">
+          <li><span class="ic">●</span><span>원이 링에 닿을 때 <b>누르기</b></span></li>
+          <li><span class="ic">▮</span><span>긴 막대는 <b>끝까지 누르고 있다가</b> 떼기</span></li>
+          <li><span class="ic">♫</span><span>잘 맞추면 악기가 늘고, 놓치면 줄어요</span></li>
+        </ul>
+        <div class="sections muted">
+          <span>첼로</span><span>→</span><span>드럼</span><span>→</span><span>바이올린</span>
+          <span>· 점점 빨라져요</span>
+        </div>
+      </div>
+      <div class="result-actions">
+        <button class="btn btn-primary btn-lg" data-component="Button" id="btn-start">시작하기</button>
+        <a class="btn btn-outline" data-component="Button" href="#board" id="board-from-start" style="text-decoration:none">점수판 보기</a>
+        <p class="muted" style="text-align:center;font-size:13px;margin:4px 0 0">스페이스 · 클릭 · 터치 모두 같은 버튼이에요</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────────── 연주 ───────────── -->
+  <section data-screen="play" data-title="연주" data-states="편성 3단계,1단계 위험,홀드 중">
+    <div class="screen">
+      <div class="section-bar" id="section-bar"><span></span><span></span><span></span></div>
+      <div class="hud">
+        <div>
+          <div class="label muted" id="section-label">구간 1 · 첼로</div>
+          <div class="score" id="score">0</div>
+        </div>
+        <div class="combo">
+          <div class="label muted">콤보</div>
+          <div class="score" id="combo">0</div>
+        </div>
+      </div>
+      <div class="ensemble" data-component="new:EnsembleMeter">
+        <div class="inst" data-inst="0"><span class="mine-tag">내 파트</span><svg class="ico"><use href="#i-cello"/></svg>첼로</div>
+        <div class="inst" data-inst="1"><span class="mine-tag">내 파트</span><svg class="ico"><use href="#i-drum"/></svg>드럼</div>
+        <div class="inst" data-inst="2"><span class="mine-tag">내 파트</span><svg class="ico"><use href="#i-violin"/></svg>바이올린</div>
+      </div>
+      <div class="lives" id="lives"></div>
+      <div class="lane-wrap" id="lane-wrap" data-component="new:NoteLane">
+        <div class="deco d-floor"></div>
+        <div class="deco d-sun"></div>
+        <div class="deco d-eq l"></div>
+        <div class="deco d-eq r"></div>
+        <div class="lane"></div>
+        <div id="notes"></div>
+        <div class="hitline" id="hitline"></div>
+        <div class="judge" id="judge"></div>
+        <div class="stage-toast" id="stage-toast"></div>
+      </div>
+      <button class="pad" id="pad" data-component="new:HitPad"><span>누르기<small>스페이스 · 클릭 · 터치</small></span></button>
+    </div>
+  </section>
+
+  <!-- ───────────── 점수판 ───────────── -->
+  <section data-screen="board" data-title="점수판" data-states="기록 없음,불러오는 중,불러오지 못함">
+    <div class="screen">
+      <div class="board-head">
+        <a class="btn btn-outline" data-component="Button" href="#start" id="board-back" aria-label="뒤로" style="padding:6px 12px;text-decoration:none">←</a>
+        <h2>점수판</h2>
+      </div>
+      <ol class="board" id="board-list" data-when="Default"></ol>
+      <p class="board-note muted" data-when="Default">점수 상위 50개 기록을 보여줘요</p>
+      <div class="board" data-when="불러오는 중" aria-busy="true" aria-label="점수판을 불러오는 중">
+        <div class="skel" data-component="Skeleton"></div><div class="skel" data-component="Skeleton"></div><div class="skel" data-component="Skeleton"></div><div class="skel" data-component="Skeleton"></div><div class="skel" data-component="Skeleton"></div>
+      </div>
+      <div class="alert" data-component="Alert" role="alert" data-when="불러오지 못함">
+        <div><b>점수판을 불러오지 못했어요</b></div>
+        <div class="muted">네트워크를 확인하고 다시 시도해 주세요. 연주는 점수판 없이도 할 수 있어요.</div>
+        <div><button class="btn btn-outline btn-sm" data-component="Button" id="board-retry">다시 불러오기</button></div>
+      </div>
+      <div class="empty card" data-component="Empty" data-when="기록 없음">
+        <b>아직 등록된 기록이 없어요</b>
+        <p class="muted" style="margin:6px 0 0">첫 번째 이름을 올려 보세요</p>
+      </div>
+      <div class="result-actions">
+        <button class="btn btn-primary btn-lg" data-component="Button" id="btn-start2">시작하기</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────────── 결과 ───────────── -->
+  <section data-screen="result" data-title="결과" data-states="게임 오버,별명 중복,등록 오류,등록 완료">
+    <div class="screen">
+      <div class="result-head">
+        <div class="verdict" id="r-verdict"><span class="badge badge-primary">클리어</span></div>
+        <div class="rank" id="r-rank">A</div>
+        <div class="total" id="r-score">48,720</div>
+        <div class="muted" style="font-size:13px">점</div>
+      </div>
+      <div class="card" data-component="Card">
+        <div class="muted" style="font-size:13px;margin-bottom:8px" id="r-ens-label">도달한 편성 · 3단계</div>
+        <div class="ens-result" id="r-ens">
+          <div class="inst on"><svg class="ico"><use href="#i-cello"/></svg>첼로</div>
+          <div class="inst on"><svg class="ico"><use href="#i-drum"/></svg>드럼</div>
+          <div class="inst on"><svg class="ico"><use href="#i-violin"/></svg>바이올린</div>
+        </div>
+      </div>
+      <div class="stats">
+        <div class="card stat"><b id="r-combo">27</b><span class="muted">최고 콤보</span></div>
+        <div class="card stat"><b id="r-perfect">73%</b><span class="muted">퍼펙트 비율</span></div>
+        <div class="card stat"><b id="r-section">3/3</b><span class="muted">진행 구간</span></div>
+      </div>
+      <div class="judges muted" id="r-judges"><span>Perfect 29</span><span>Good 9</span><span>Miss 2</span></div>
+      <div class="card reg" id="reg" data-component="Card">
+        <form id="reg-form" novalidate>
+          <label class="field-label" for="nick-input">점수판에 등록하기</label>
+          <div class="reg-row">
+            <input id="nick-input" class="input" data-component="Input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="별명을 입력하세요" aria-describedby="reg-help reg-error">
+            <button class="btn btn-secondary" id="reg-submit" type="submit" data-component="Button">등록</button>
+          </div>
+          <p class="field-error" id="reg-error" role="alert" hidden></p>
+          <p class="field-help muted" id="reg-help">1–12자 · 한 번 쓴 별명은 다시 쓸 수 없어요. 등록하지 않고 넘어가도 괜찮아요.</p>
+        </form>
+        <div class="reg-done" id="reg-done" hidden>
+          <div class="who"><span class="muted" style="font-size:12px">점수판에 등록했어요</span><b id="reg-done-name">별명</b><span class="muted" style="font-size:13px">현재 <b class="pos-n" id="reg-done-pos">1</b>위 · <span id="reg-done-total">0</span>명 중</span></div>
+          <button class="btn btn-outline btn-sm" data-component="Button" id="reg-to-board">점수판 보기</button>
+        </div>
+      </div>
+      <div class="result-actions">
+        <button class="btn btn-primary btn-lg" data-component="Button" id="btn-retry">다시 하기</button>
+        <button class="btn btn-outline" data-component="Button" id="btn-home">처음으로</button>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<script>
+  const stage = document.querySelector('.sh-stage');
+  const screens = [...stage.querySelectorAll('[data-screen]')];
+  const screenSelect = document.getElementById('sh-screen');
+  const stateSelect = document.getElementById('sh-state');
+  const vpBtn = document.getElementById('sh-vp');
+  const themeCtl = document.getElementById('sh-theme');
+  const themeBtns = [...themeCtl.querySelectorAll('button')];
+  let current = null;
+  let currentStates = [];
+
+  screens.forEach(s => {
+    const option = document.createElement('option');
+    option.textContent = s.dataset.title || s.dataset.screen;
+    option.value = s.dataset.screen;
+    screenSelect.append(option);
+  });
+  screenSelect.onchange = () => show(screenSelect.value);
+
+  function show(slug) {
+    current = screens.find(s => s.dataset.screen === slug) || screens[0];
+    screens.forEach(s => s.hidden = s !== current);
+    screenSelect.value = current.dataset.screen;
+    history.replaceState(null, '', '#' + current.dataset.screen);
+    buildStates();
+  }
+
+  function buildStates() {
+    const declared = (current.dataset.states || '').split(',').map(x => x.trim()).filter(Boolean);
+    currentStates = ['Default', ...declared.filter(name => name !== 'Default')];
+    stateSelect.innerHTML = '';
+    currentStates.forEach(name => {
+      const option = document.createElement('option');
+      option.textContent = name;
+      option.value = name;
+      stateSelect.append(option);
+    });
+    applyState('Default');
+  }
+
+  function applyState(name) {
+    const active = currentStates.includes(name) ? name : 'Default';
+    current.querySelectorAll('[data-when]').forEach(el => {
+      el.hidden = !el.dataset.when.split(',').map(x => x.trim()).includes(active);
+    });
+    stateSelect.value = active;
+    window.onProtoState && window.onProtoState(current.dataset.screen, active);
+  }
+  stateSelect.onchange = () => applyState(stateSelect.value);
+
+  window.prototypeShell = {
+    showScreen: show,
+    setState: applyState,
+    getScreen: () => current?.dataset.screen,
+    getState: () => stateSelect.value
+  };
+
+  const VPS = ['full', '390', '768'];
+  let vp = VPS.find(v => document.body.classList.contains('sh-vp-' + v)) || 'full';
+  function applyVp() {
+    VPS.forEach(v => document.body.classList.toggle('sh-vp-' + v, v === vp && v !== 'full'));
+    vpBtn.textContent = 'vp: ' + vp + ' (m)';
+    vpBtn.classList.toggle('on', vp !== 'full');
+  }
+  vpBtn.onclick = () => { vp = VPS[(VPS.indexOf(vp) + 1) % VPS.length]; applyVp(); };
+  applyVp();
+
+  const hasDark = [...document.styleSheets].some(sheet => {
+    try {
+      return [...sheet.cssRules].some(rule => (rule.selectorText || '')
+        .split(',').some(part => /\.sh-theme-dark$/.test(part.trim())));
+    } catch { return false }
+  });
+  let dark = false;
+  function applyTheme() {
+    document.documentElement.classList.toggle('sh-theme-dark', dark);
+    document.body.classList.toggle('sh-theme-dark', dark);
+    themeBtns.forEach(b => b.classList.toggle('on', (b.dataset.theme === 'dark') === dark));
+  }
+  themeCtl.hidden = !hasDark;
+  themeBtns.forEach(b => b.onclick = () => { dark = b.dataset.theme === 'dark'; applyTheme(); });
+  applyTheme();
+
+  addEventListener('keydown', e => {
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const i = screens.indexOf(current);
+    if (e.key === 'ArrowRight') show(screens[(i + 1) % screens.length].dataset.screen);
+    if (e.key === 'ArrowLeft') show(screens[(i - 1 + screens.length) % screens.length].dataset.screen);
+    if (e.key === 'm') vpBtn.click();
+    if (e.key === 't' && !themeCtl.hidden) { dark = !dark; applyTheme(); }
+  });
+
+  addEventListener('hashchange', () => show(location.hash.slice(1)));
+</script>
+
+<script>
+/* ── product behavior (dummy game) ── */
+(() => {
+  const $ = id => document.getElementById(id);
+  const SECTIONS = [
+    { name: '구간 1 · 첼로', inst: 0, bpm: 80,  kind: 'tap',  count: 16, every: 1 },
+    { name: '구간 2 · 드럼', inst: 1, bpm: 95,  kind: 'tap',  count: 16, every: 1 },
+    { name: '구간 3 · 바이올린', inst: 2, bpm: 110, kind: 'hold', count: 8,  every: 2 },
+  ];
+  const BASS = [146.8, 110, 123.5, 92.5, 98, 73.4, 98, 110];       // D A B F# G D G A
+  const MELO = [740, 659, 587, 554, 494, 440, 494, 554];           // F# E D C# B A B C#
+  const LEAD = 1.6, PERFECT = 0.07, GOOD = 0.14;
+
+  // chart
+  function buildChart() {
+    const notes = [], secStart = []; let t = 1.5;
+    SECTIONS.forEach((s, si) => {
+      const beat = 60 / s.bpm; secStart.push(t);
+      for (let i = 0; i < s.count; i++) {
+        const n = { t, sec: si, i, kind: s.kind, len: s.kind === 'hold' ? beat * 1.5 : 0, state: 'pending' };
+        notes.push(n);
+        t += beat * s.every;
+      }
+      t += beat;
+    });
+    return { notes, secStart, end: t + 0.5 };
+  }
+
+  let g = null, raf = 0, ac = null, holdOsc = null;
+  const audio = () => (ac ||= new (window.AudioContext || window.webkitAudioContext)());
+  function tone(freq, dur, type = 'triangle', vol = .25) {
+    try {
+      const a = audio(), o = a.createOscillator(), v = a.createGain();
+      o.type = type; o.frequency.value = freq; v.gain.value = vol;
+      v.gain.exponentialRampToValueAtTime(0.001, a.currentTime + dur);
+      o.connect(v).connect(a.destination); o.start(); o.stop(a.currentTime + dur);
+    } catch {}
+  }
+  function drum() {
+    try {
+      const a = audio(), b = a.createBuffer(1, a.sampleRate * .12, a.sampleRate), d = b.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3;
+      const s = a.createBufferSource(), v = a.createGain(); v.gain.value = .5;
+      s.buffer = b; s.connect(v).connect(a.destination); s.start();
+    } catch {}
+  }
+  function startHoldTone(freq) {
+    try { const a = audio(); holdOsc = a.createOscillator(); const v = a.createGain(); v.gain.value = .15;
+      holdOsc.type = 'sawtooth'; holdOsc.frequency.value = freq; holdOsc.connect(v).connect(a.destination); holdOsc.start(); } catch {}
+  }
+  function stopHoldTone() { try { holdOsc && holdOsc.stop(); } catch {} holdOsc = null; }
+  function hitSound(n) {
+    if (n.sec === 0) tone(BASS[n.i % 8], .5, 'triangle', .35);
+    else if (n.sec === 1) drum();
+    else startHoldTone(MELO[n.i % 8]);
+  }
+
+  function newGame() {
+    const { notes, secStart, end } = buildChart();
+    return { notes, secStart, end, t0: performance.now() / 1000, score: 0, combo: 0, maxCombo: 0, stage: 1, stageCombo: 0,
+             lives: 3, p: 0, gd: 0, m: 0, maxStage: 1, holding: null, pressed: false, over: false, frozen: false };
+  }
+  const now = () => performance.now() / 1000 - g.t0;
+
+  function flash(el, cls, text) {
+    el.className = el.className.split(' ')[0]; void el.offsetWidth; el.className += ' ' + cls + ' show'; el.textContent = text;
+    clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 60);
+  }
+  function fx(kind) {
+    const wrap = $('lane-wrap'), y = parseFloat($('hitline').style.top) || wrap.clientHeight - 64;
+    const add = (cls, style) => { const el = document.createElement('div'); el.className = cls; el.setAttribute('style', style || ''); wrap.append(el); setTimeout(() => el.remove(), 600); return el; };
+    if (kind === 'miss') {
+      add('fx-flash miss'); wrap.classList.remove('shake'); void wrap.offsetWidth; wrap.classList.add('shake');
+      navigator.vibrate && navigator.vibrate([30, 40, 30]);
+      return;
+    }
+    add('fx-ring ' + kind, 'top:' + y + 'px');
+    if (kind === 'perfect') {
+      add('fx-flash perfect');
+      for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2, r = 70 + Math.random() * 30;
+        add('fx-spark', 'top:' + y + 'px;--dx:' + Math.cos(a) * r + 'px;--dy:' + Math.sin(a) * r + 'px'); }
+    }
+    const c = $('combo'); c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump');
+    navigator.vibrate && navigator.vibrate(12);
+  }
+  function judge(kind) {
+    fx(kind);
+    const pts = { perfect: 300, good: 100 }[kind];
+    if (pts) {
+      g.combo++; g.stageCombo++; g.maxCombo = Math.max(g.maxCombo, g.combo);
+      g.score += pts * (1 + Math.floor(g.combo / 10) * 0.1) * g.stage | 0;
+      kind === 'perfect' ? g.p++ : g.gd++;
+      if (g.stageCombo >= 8 && g.stage < 3) { g.stage++; g.stageCombo = 0; g.lives = 3; g.maxStage = Math.max(g.maxStage, g.stage);
+        flash($('stage-toast'), 'up', ['', '', '드럼 합류!', '바이올린 합류!'][g.stage]);
+        const card = document.querySelector('.ensemble .inst[data-inst="' + (g.stage - 1) + '"]'); card.classList.remove('pulse'); void card.offsetWidth; card.classList.add('pulse'); }
+    } else {
+      g.m++; g.combo = 0; g.stageCombo = 0;
+      if (g.stage > 1) { g.stage--; flash($('stage-toast'), 'down', '악기가 빠졌어요'); }
+      else { g.lives--; if (g.lives <= 0) return endGame(false); }
+    }
+    flash($('judge'), kind, { perfect: 'PERFECT', good: 'GOOD', miss: 'MISS' }[kind]);
+  }
+
+  function press() {
+    if (!g || g.over || g.frozen) return;
+    if (g.pressed) return; g.pressed = true; setPressed(true);
+    const t = now();
+    const n = g.notes.find(n => n.state === 'pending' && Math.abs(n.t - t) <= GOOD);
+    if (!n) { tone(220, .06, 'sine', .08); return; }
+    const d = Math.abs(n.t - t);
+    hitSound(n);
+    if (n.kind === 'hold') { n.state = 'holding'; n.headJudge = d <= PERFECT ? 'perfect' : 'good'; g.holding = n; }
+    else { n.state = 'hit'; judge(d <= PERFECT ? 'perfect' : 'good'); }
+  }
+  function release() {
+    if (!g) return;
+    g.pressed = false; setPressed(false);
+    const n = g.holding; if (!n) return;
+    g.holding = null; stopHoldTone();
+    const d = Math.abs(n.t + n.len - now());
+    if (d <= GOOD) { n.state = 'hit'; judge(d <= PERFECT && n.headJudge === 'perfect' ? 'perfect' : 'good'); }
+    else { n.state = 'missed'; judge('miss'); }
+  }
+  function setPressed(on) { $('pad').classList.toggle('pressed', on); $('hitline').classList.toggle('pressed', on); }
+
+  function pulseAt(t, sec) {
+    const beat = 60 / SECTIONS[sec].bpm, ph = (((t - g.secStart[sec]) / beat) % 1 + 1) % 1;
+    return (1 - ph) ** 4;
+  }
+  function render(t, pulseOverride) {
+    const wrap = $('lane-wrap'), H = wrap.clientHeight, hitY = H - 64;
+    $('hitline').style.top = hitY + 'px'; $('judge').style.top = (hitY - 80) + 'px';
+    const html = [];
+    for (const n of g.notes) {
+      if (n.state === 'hit' && n.kind === 'tap') continue;
+      if (n.state === 'hit' || n.state === 'missed' && n.kind === 'hold') continue;
+      const y = hitY - (n.t - t) / LEAD * hitY;
+      if (n.kind === 'hold') {
+        const yEnd = hitY - (n.t + n.len - t) / LEAD * hitY;
+        if (yEnd > H || y < -80) continue;
+        const top = Math.max(yEnd, -40), bot = n.state === 'holding' ? hitY : y;
+        html.push(`<div class="note hold-body ${n.state === 'holding' ? 'active' : ''}" style="top:${top}px;height:${Math.max(bot - top, 0)}px"></div>`);
+        if (n.state !== 'holding') html.push(`<div class="note" style="top:${y}px"></div>`);
+        html.push(`<div class="note" style="top:${yEnd}px;width:44px;height:44px;opacity:.9"></div>`);
+      } else {
+        if (y < -40 || y > H + 40) continue;
+        html.push(`<div class="note" style="top:${y}px;${n.state === 'missed' ? 'opacity:.25' : ''}"></div>`);
+      }
+    }
+    $('notes').innerHTML = html.join('');
+    const sec = Math.min(SECTIONS.length - 1, (g.notes.find(n => n.state === 'pending' || n.state === 'holding') || { sec: 2 }).sec);
+    const scr = document.querySelector('[data-screen="play"] .screen');
+    scr.classList.remove('ens-1', 'ens-2', 'ens-3', 'sec-0', 'sec-1', 'sec-2');
+    scr.classList.add('ens-' + g.stage, 'sec-' + sec);
+    scr.style.setProperty('--pulse', (pulseOverride ?? pulseAt(t, sec)).toFixed(3));
+    scr.style.setProperty('--t', t.toFixed(3));
+    hud(sec);
+  }
+  function hud(sec) {
+    $('score').textContent = g.score.toLocaleString('ko-KR');
+    $('combo').textContent = g.combo;
+    $('section-label').textContent = SECTIONS[sec].name;
+    [...$('section-bar').children].forEach((s, i) => s.className = i < sec ? 'done' : i === sec ? 'now' : '');
+    document.querySelectorAll('#lane-wrap ~ *, .ensemble .inst').forEach(() => {});
+    document.querySelectorAll('.ensemble .inst').forEach((el, i) => {
+      el.classList.toggle('on', i < g.stage);
+      el.classList.toggle('mine', i === SECTIONS[sec].inst);
+    });
+    const danger = g.stage === 1;
+    const risk = danger && g.lives < 3;
+    $('lane-wrap').classList.toggle('danger', risk); $('lives').classList.toggle('danger', risk); $('pad').classList.toggle('danger', risk);
+    $('lives').innerHTML = danger
+      ? `<span class="muted">남은 기회</span>` + [0, 1, 2].map(i => `<span class="dot ${i >= g.lives ? 'used' : ''}"></span>`).join('')
+      : `<span class="muted">편성 ${g.stage}단계 · 다음 악기까지 ${g.stage < 3 ? 8 - g.stageCombo : '-'}</span>`;
+  }
+
+  function loop() {
+    if (!g || g.over) return;
+    const t = now();
+    for (const n of g.notes) {
+      if (n.state === 'pending' && t - n.t > GOOD) { n.state = 'missed'; judge('miss'); if (g.over) return; }
+      if (n.state === 'holding' && t - (n.t + n.len) > GOOD) { g.holding = null; stopHoldTone(); n.state = 'missed'; judge('miss'); if (g.over) return; }
+    }
+    if (t > g.end) return endGame(true);
+    render(t);
+    raf = requestAnimationFrame(loop);
+  }
+
+  function endGame(clear) {
+    g.over = true; cancelAnimationFrame(raf); stopHoldTone();
+    const sec = (g.notes.find(n => n.state === 'pending') || { sec: 2 }).sec;
+    lastResult = { clear, score: g.score, maxCombo: g.maxCombo, p: g.p, gd: g.gd, m: g.m, stage: clear ? g.stage : 1, maxStage: g.maxStage, sec: clear ? 3 : sec + 1 };
+    setTimeout(() => { prototypeShell.showScreen('result'); fillResult(lastResult); }, clear ? 300 : 600);
+  }
+  let lastResult = null, countRaf = 0;
+  function rankOf(r) { const tot = r.p + r.gd + r.m || 1, ratio = (r.p + r.gd * .5) / tot;
+    return !r.clear ? 'C' : ratio > .9 ? 'S' : ratio > .75 ? 'A' : ratio > .55 ? 'B' : 'C'; }
+  function fillResult(r) {
+    const tot = r.p + r.gd + r.m || 1;
+    $('r-verdict').innerHTML = r.clear ? '<span class="badge badge-primary">클리어</span>' : '<span class="badge badge-destructive">게임 오버 · 모든 악기가 멈췄어요</span>';
+    const rk = $('r-rank'); rk.textContent = rankOf(r); rk.classList.toggle('over', !r.clear);
+    rk.classList.remove('stamp'); void rk.offsetWidth; rk.classList.add('stamp');
+    cancelAnimationFrame(countRaf);
+    const el = $('r-score'), c0 = performance.now();
+    const tick = () => { const k = Math.min(1, (performance.now() - c0) / 700);
+      el.textContent = Math.round(r.score * (1 - (1 - k) ** 3)).toLocaleString('ko-KR'); if (k < 1) countRaf = requestAnimationFrame(tick); };
+    tick();
+    $('r-ens-label').textContent = `도달한 최고 편성 · ${r.maxStage}단계`;
+    document.querySelectorAll('#r-ens .inst').forEach((el, i) => el.classList.toggle('on', i < r.maxStage));
+    $('r-combo').textContent = r.maxCombo;
+    $('r-perfect').textContent = Math.round(r.p / tot * 100) + '%';
+    $('r-section').textContent = `${r.sec}/3`;
+    $('r-judges').innerHTML = `<span>Perfect ${r.p}</span><span>Good ${r.gd}</span><span>Miss ${r.m}</span>`;
+  }
+  const DEMO_CLEAR = { clear: true, score: 48720, maxCombo: 27, p: 29, gd: 9, m: 2, maxStage: 3, sec: 3 };
+  const DEMO_OVER  = { clear: false, score: 9840, maxCombo: 11, p: 9, gd: 6, m: 7, maxStage: 2, sec: 2 };
+
+  function start() { stopHoldTone(); cancelAnimationFrame(raf); reg.name = null; BOARD.forEach(b => delete b.me); g = newGame(); prototypeShell.showScreen('play'); }
+
+  // ── scoreboard dummy data (names are unique, case-insensitive)
+  const BOARD = [
+    { n: '바흐보다빠름', rank: 'S', st: 3, pts: 71450, d: '12월 16일' },
+    { n: '출근길드러머', rank: 'S', st: 3, pts: 68020, d: '12월 17일' },
+    { n: 'YW', rank: 'A', st: 3, pts: 52310, d: '12월 15일' },
+    { n: '파헬벨의 후예입니다만요', rank: 'A', st: 3, pts: 48720, d: '12월 17일' },
+    { n: '첼로만함', rank: 'B', st: 2, pts: 31905, d: '12월 14일' },
+    { n: 'YW2', rank: 'B', st: 2, pts: 27640, d: '12월 15일' },
+    { n: 'kim', rank: 'C', st: 2, pts: 9840, d: '12월 13일' },
+  ];
+  const reg = { name: null, busy: false };
+  let boardFrom = 'start';
+  const esc = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const sorted = () => [...BOARD].sort((a, b) => b.pts - a.pts);
+  function renderBoard() {
+    $('board-list').innerHTML = sorted().map((b, i) => `<li class="${b.me ? 'me' : ''}"><span class="pos">${i + 1}</span><span><div class="nick-line"><div class="nick">${esc(b.n)}</div>${b.me ? '<span class="badge badge-primary" data-component="Badge">내 기록</span>' : ''}</div><div class="meta">${b.rank} · 편성 ${b.st}단계</div></span><span class="pts">${b.pts.toLocaleString('ko-KR')}<small>${b.d}</small></span></li>`).join('');
+  }
+
+  // ── registration
+  const nick = $('nick-input'), regErr = $('reg-error'), regHelp = $('reg-help'), regBtn = $('reg-submit');
+  function regReset() {
+    $('reg-form').hidden = false; $('reg-done').hidden = true;
+    nick.value = ''; nick.disabled = false; regBtn.disabled = false; regBtn.textContent = '등록';
+    regErr.hidden = true; nick.classList.remove('invalid'); nick.removeAttribute('aria-invalid');
+    reg.busy = false;
+  }
+  function regShowError(msg, retry) {
+    regErr.textContent = msg; regErr.hidden = false;
+    nick.classList.add('invalid'); nick.setAttribute('aria-invalid', 'true');
+    nick.disabled = false; regBtn.disabled = false; regBtn.textContent = retry ? '다시 시도' : '등록'; reg.busy = false;
+    $('reg').scrollIntoView({ block: 'center' });
+  }
+  function regDone(name, score, r) {
+    for (let i = BOARD.length - 1; i >= 0; i--) if (BOARD[i].me || BOARD[i].n === name) BOARD.splice(i, 1);
+    BOARD.push({ n: name, rank: rankOf(r), st: r.maxStage, pts: score, d: '12월 17일', me: true });
+    reg.name = name;
+    const list = sorted();
+    $('reg-done-name').textContent = name;
+    $('reg-done-pos').textContent = list.findIndex(b => b.me) + 1;
+    $('reg-done-total').textContent = list.length;
+    $('reg-form').hidden = true; $('reg-done').hidden = false; reg.busy = false;
+    renderBoard();
+  }
+  let shown = null; const demo = () => shown || DEMO_CLEAR;
+  $('reg-form').addEventListener('submit', e => {
+    e.preventDefault();
+    if (reg.busy) return;
+    const name = nick.value.trim();
+    nick.value = name;
+    if (!name) return regShowError('별명을 입력해 주세요.'), nick.focus();
+    if ([...name].length > 12) return regShowError(`별명은 12자까지 쓸 수 있어요. (지금 ${[...name].length}자)`), nick.focus();
+    regErr.hidden = true; nick.classList.remove('invalid'); nick.removeAttribute('aria-invalid');
+    reg.busy = true; nick.disabled = true; regBtn.disabled = true; regBtn.textContent = '등록 중…';
+    setTimeout(() => {
+      if (BOARD.some(b => !b.me && b.n.toLowerCase() === name.toLowerCase())) {
+        regShowError('이미 사용 중인 별명입니다. 다른 별명을 입력해 주세요.'); nick.focus(); nick.select();
+      } else regDone(name, demo().score, demo());
+    }, 900);
+  });
+  nick.addEventListener('input', () => { if (!regErr.hidden) { regErr.hidden = true; nick.classList.remove('invalid'); nick.removeAttribute('aria-invalid'); regBtn.textContent = '등록'; } });
+  $('reg-to-board').onclick = () => { boardFrom = 'result'; prototypeShell.showScreen('board'); };
+  $('board-from-start').addEventListener('click', () => { boardFrom = 'start'; });
+  $('board-back').addEventListener('click', e => { e.preventDefault(); prototypeShell.showScreen(boardFrom); });
+  $('board-retry').onclick = () => prototypeShell.setState('Default');
+
+  // presets: freeze the play field in a representative moment
+  function freeze(preset) {
+    cancelAnimationFrame(raf); stopHoldTone();
+    g = newGame(); g.frozen = true; $('judge').className = 'judge';
+    let t;
+    if (preset === '편성 3단계') { t = 25.2; g.stage = 3; g.combo = 21; g.maxCombo = 21; g.stageCombo = 5; g.score = 21480; }
+    if (preset === '1단계 위험') { t = 9.4; g.stage = 1; g.lives = 1; g.combo = 0; g.score = 4120; }
+    if (preset === '홀드 중')   { t = 0; g.stage = 2; g.combo = 14; g.stageCombo = 6; g.score = 15360; }
+    g.notes.forEach(n => { if (n.t < t - GOOD) n.state = 'hit'; });
+    if (preset === '홀드 중') { const n = g.notes.find(n => n.kind === 'hold' && n.i === 2); t = n.t + n.len * .45;
+      g.notes.forEach(m => { if (m.t < n.t) m.state = 'hit'; }); n.state = 'holding'; setPressed(true); }
+    else setPressed(false);
+    g.ft = t; render(t, 0.7);
+    const j = $('judge');
+    if (preset === '1단계 위험') { flash(j, 'miss', 'MISS'); clearTimeout(j._t); }
+    if (preset === '편성 3단계') { flash(j, 'perfect', 'PERFECT'); clearTimeout(j._t); }
+  }
+
+  window.onProtoState = (screen, state) => {
+    if (screen === 'play') { state === 'Default' ? start0() : freeze(state); }
+    if (screen === 'board') renderBoard();
+    if (screen === 'result') {
+      const base = state === '게임 오버' ? DEMO_OVER : (lastResult && lastResult.clear ? lastResult : DEMO_CLEAR);
+      shown = base;
+      fillResult(base);
+      if (state === '등록 완료') { regReset(); regDone('새벽드러머', base.score, base); }
+      else if (state === 'Default' && reg.name) { const mine = BOARD.find(b => b.me); regReset(); if (mine) regDone(mine.n, mine.pts, base); }
+      else { BOARD.forEach(b => delete b.me); reg.name = null; regReset(); }
+      if (state === '별명 중복') { nick.value = 'YW'; regShowError('이미 사용 중인 별명입니다. 다른 별명을 입력해 주세요.'); }
+      if (state === '등록 오류') { nick.value = '새벽드러머'; regShowError('등록하지 못했어요. 네트워크를 확인하고 다시 시도해 주세요.', true); }
+    }
+  };
+  function start0() { if (!g || g.frozen || g.over) { g = newGame(); $('judge').className = 'judge'; } setPressed(false); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); }
+
+  // inputs
+  $('btn-start').onclick = start;
+  $('btn-retry').onclick = start;
+  $('btn-start2').onclick = start;
+  $('btn-home').onclick = () => prototypeShell.showScreen('start');
+  for (const el of [$('pad'), $('lane-wrap')]) {
+    el.addEventListener('pointerdown', e => { e.preventDefault(); press(); });
+  }
+  addEventListener('pointerup', release);
+  addEventListener('pointercancel', release);
+  addEventListener('keydown', e => {
+    if (e.code !== 'Space' || /INPUT|TEXTAREA|SELECT|BUTTON/.test(e.target.tagName) && prototypeShell.getScreen() !== 'play') return;
+    if (prototypeShell.getScreen() !== 'play') return;
+    e.preventDefault(); if (!e.repeat) press();
+  });
+  addEventListener('keyup', e => { if (e.code === 'Space' && prototypeShell.getScreen() === 'play') release(); });
+
+  new ResizeObserver(() => {
+    if (g && g.frozen && prototypeShell.getScreen() === 'play') { const j = $('judge'), keep = j.className; render(g.ft, 0.7); j.className = keep; }
+  }).observe($('lane-wrap'));
+
+  show(location.hash.slice(1));
+})();
+</script>
