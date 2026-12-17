@@ -6,17 +6,17 @@ import type { ScoreRow } from "@/lib/scoreboard/scoreboard";
 
 import { BoardScreen } from "./board-screen";
 
-const row = (nickname: string, score: number, rank: ScoreRow["rank"], maxStage: number, createdAt: string): ScoreRow => ({
+const row = (nickname: string, score: number, rank: ScoreRow["rank"], maxDifficulty: number, createdAt: string): ScoreRow => ({
   nickname,
   score,
   rank,
-  maxStage,
+  maxDifficulty,
   createdAt,
 });
 
 const SEED = [
   row("kim", 9840, "C", 2, "2026-12-13T01:00:00Z"),
-  row("바흐보다빠름", 71450, "S", 3, "2026-12-15T15:30:00Z"),
+  row("바흐보다빠름", 71450, "S", 7, "2026-12-15T15:30:00Z"),
   row("파헬벨의 후예입니다만요", 48720, "A", 3, "2026-12-17T01:00:00Z"),
 ];
 
@@ -26,7 +26,7 @@ function renderBoard(overrides: Partial<React.ComponentProps<typeof BoardScreen>
   return props;
 }
 
-test("점수판은 점수 내림차순으로 순위, 별명, 랭크와 편성 단계, 점수, 날짜를 한 줄씩 보여준다", async () => {
+test("점수판은 점수 내림차순으로 순위, 별명, 랭크와 난이도, 점수, 날짜를 한 줄씩 보여준다", async () => {
   renderBoard();
 
   const rows = await screen.findAllByRole("listitem");
@@ -34,10 +34,10 @@ test("점수판은 점수 내림차순으로 순위, 별명, 랭크와 편성 �
   expect(rows).toHaveLength(3);
   expect(rows[0]).toHaveTextContent("1");
   expect(rows[0]).toHaveTextContent("바흐보다빠름");
-  expect(rows[0]).toHaveTextContent("S · 편성 3단계");
+  expect(rows[0]).toHaveTextContent("S · 난이도 7단계");
   expect(rows[0]).toHaveTextContent("71,450");
   expect(rows[1]).toHaveTextContent("파헬벨의 후예입니다만요");
-  expect(rows[2]).toHaveTextContent("C · 편성 2단계");
+  expect(rows[2]).toHaveTextContent("C · 난이도 2단계");
   expect(rows[2]).toHaveTextContent("9,840");
 });
 

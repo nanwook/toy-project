@@ -11,7 +11,7 @@ interface DbRow {
   nickname: string;
   score: number;
   rank: Rank;
-  max_stage: number;
+  max_difficulty: number;
   created_at: string;
 }
 
@@ -23,7 +23,7 @@ export function createSupabaseStore(url: string, publishableKey: string): ScoreS
     async insert(row) {
       const { data, error } = await db
         .from(TABLE)
-        .insert({ nickname: row.nickname, score: row.score, rank: row.rank, max_stage: row.maxStage })
+        .insert({ nickname: row.nickname, score: row.score, rank: row.rank, max_difficulty: row.maxDifficulty })
         .select("created_at")
         .single();
       if (error) return { ok: false, kind: error.code === UNIQUE_VIOLATION ? "duplicate" : "error" };
@@ -33,7 +33,7 @@ export function createSupabaseStore(url: string, publishableKey: string): ScoreS
     async top(limit) {
       const { data, error } = await db
         .from(TABLE)
-        .select("nickname, score, rank, max_stage, created_at")
+        .select("nickname, score, rank, max_difficulty, created_at")
         .order("score", { ascending: false })
         .order("created_at", { ascending: true })
         .limit(limit)
@@ -61,5 +61,5 @@ export function createSupabaseStore(url: string, publishableKey: string): ScoreS
 }
 
 function toScoreRow(row: DbRow): ScoreRow {
-  return { nickname: row.nickname, score: row.score, rank: row.rank, maxStage: row.max_stage, createdAt: row.created_at };
+  return { nickname: row.nickname, score: row.score, rank: row.rank, maxDifficulty: row.max_difficulty, createdAt: row.created_at };
 }

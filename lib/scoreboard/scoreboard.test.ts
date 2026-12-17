@@ -7,10 +7,10 @@ const row = (nickname: string, score: number, createdAt: string): ScoreRow => ({
   nickname,
   score,
   rank: "A",
-  maxStage: 3,
+  maxDifficulty: 5,
   createdAt,
 });
-const play = { score: 48720, rank: "A", maxStage: 3 } as const;
+const play = { score: 48720, rank: "A", maxDifficulty: 5 } as const;
 
 describe("registerScore", () => {
   test("등록하면 점수 내림차순에서의 순위와 전체 인원을 돌려준다", async () => {
@@ -23,7 +23,7 @@ describe("registerScore", () => {
     const result = await registerScore(store, "새벽드러머", play);
 
     expect(result).toEqual({ status: "ok", position: 3, total: 4 });
-    expect(store.rows.at(-1)).toMatchObject({ nickname: "새벽드러머", score: 48720, rank: "A", maxStage: 3 });
+    expect(store.rows.at(-1)).toMatchObject({ nickname: "새벽드러머", score: 48720, rank: "A", maxDifficulty: 5 });
   });
 
   test("점수가 같으면 먼저 등록한 기록이 위라서 나중에 등록한 쪽이 아래 순위다", async () => {

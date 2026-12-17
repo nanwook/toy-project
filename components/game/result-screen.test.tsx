@@ -17,16 +17,17 @@ const CLEAR: GameResult = {
   miss: 2,
   perfectRate: 0.76,
   maxStage: 3,
+  maxDifficulty: 5,
   sectionsReached: 3,
   rank: "A",
 };
-const OVER: GameResult = { ...CLEAR, status: "gameOver", score: 9840, rank: "C", maxStage: 2, sectionsReached: 2 };
+const OVER: GameResult = { ...CLEAR, status: "gameOver", score: 9840, rank: "C", maxStage: 2, maxDifficulty: 2, sectionsReached: 2 };
 
 const row = (nickname: string, score: number): ScoreRow => ({
   nickname,
   score,
   rank: "A",
-  maxStage: 3,
+  maxDifficulty: 3,
   createdAt: "2026-12-15T01:00:00Z",
 });
 const SEED = [row("바흐보다빠름", 71450), row("YW", 52310), row("kim", 30000)];
@@ -134,7 +135,7 @@ test("등록하면 별명과 순위, 점수판 보기 버튼이 있는 완료 �
   expect(await screen.findByText("현재 3위 · 4명 중")).toBeInTheDocument();
   expect(screen.getByText("새벽드러머")).toBeInTheDocument();
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-  expect(store.rows.at(-1)).toMatchObject({ nickname: "새벽드러머", score: 48720, rank: "A", maxStage: 3 });
+  expect(store.rows.at(-1)).toMatchObject({ nickname: "새벽드러머", score: 48720, rank: "A", maxDifficulty: 5 });
 
   fireEvent.click(screen.getByRole("button", { name: "점수판 보기" }));
   expect(handlers.onOpenBoard).toHaveBeenCalledTimes(1);
