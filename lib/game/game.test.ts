@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { ChartDirector, difficultyOf, type Chart, type Note } from "@/lib/game/chart";
-import { Game } from "@/lib/game/game";
+import { COMBO_PER_STEP, Game } from "@/lib/game/game";
+
+/** Combos from one instrument joining to the next: four difficulty steps. */
+const STAGE_COMBO = COMBO_PER_STEP * 4;
 
 /** A chart of taps one second apart, starting at t=1, in a single cello section. */
 function tapChart(count: number): Chart {
@@ -63,38 +66,38 @@ describe("판정", () => {
 });
 
 describe("편성 단계", () => {
-  it("1단계에서 시작하고 Miss 없이 콤보 8을 쌓으면 2단계로 오른다", () => {
-    const game = new Game(tapChart(10));
+  it("1단계에서 시작하고 Miss 없이 콤보 ${STAGE_COMBO}를 쌓으면 2단계로 오른다", () => {
+    const game = new Game(tapChart(STAGE_COMBO + 2));
     expect(game.stage).toBe(1);
-    hitAll(game, 1, 7);
+    hitAll(game, 1, STAGE_COMBO - 1);
     expect(game.stage).toBe(1);
-    expect(game.press(8)).toContainEqual({ type: "stage", from: 1, to: 2 });
+    expect(game.press(STAGE_COMBO)).toContainEqual({ type: "stage", from: 1, to: 2 });
     expect(game.stage).toBe(2);
   });
 
-  it("다시 콤보 8을 쌓으면 3단계가 되고, 그 이상은 오르지 않는다", () => {
-    const game = new Game(tapChart(30));
-    hitAll(game, 1, 16);
+  it("다시 같은 콤보를 쌓으면 3단계가 되고, 편성은 그 이상 오르지 않는다", () => {
+    const game = new Game(tapChart(STAGE_COMBO * 2 + 14));
+    hitAll(game, 1, STAGE_COMBO * 2);
     expect(game.stage).toBe(3);
-    hitAll(game, 17, 30);
+    hitAll(game, STAGE_COMBO * 2 + 1, STAGE_COMBO * 2 + 14);
     expect(game.stage).toBe(3);
   });
 
-  it("2단계 이상에서 Miss가 나면 한 단계 내려간다", () => {
-    const game = new Game(tapChart(20));
-    hitAll(game, 1, 16);
-    expect(missUntil(game, 17)).toContainEqual({ type: "stage", from: 3, to: 2 });
+  it("2단계 이상의 첫 난이도에서 Miss가 나면 편성이 한 단계 내려간다", () => {
+    const game = new Game(tapChart(STAGE_COMBO * 2 + 4));
+    hitAll(game, 1, STAGE_COMBO * 2);
+    expect(missUntil(game, STAGE_COMBO * 2 + 1)).toContainEqual({ type: "stage", from: 3, to: 2 });
     expect(game.stage).toBe(2);
   });
 
   it("단계가 내려간 뒤에는 콤보를 처음부터 다시 쌓아야 하고, 내려간 자리는 아래 단계의 마지막 난이도다", () => {
-    const game = new Game(tapChart(30));
-    hitAll(game, 1, 8); // stage 2
-    missUntil(game, 9); // back to stage 1, on its top step
+    const game = new Game(tapChart(STAGE_COMBO * 2 + 4));
+    hitAll(game, 1, STAGE_COMBO); // stage 2
+    missUntil(game, STAGE_COMBO + 1); // back to stage 1, on its top step
     expect(game.difficulty).toBe(4);
-    hitAll(game, 10, 10); // 1 hit
+    hitAll(game, STAGE_COMBO + 2, STAGE_COMBO + COMBO_PER_STEP); // one hit short
     expect(game.stage).toBe(1);
-    game.press(11);
+    game.press(STAGE_COMBO + COMBO_PER_STEP + 1);
     expect(game.stage).toBe(2);
   });
 });
@@ -121,11 +124,11 @@ describe("남은 기회와 게임 오버", () => {
   });
 
   it("2단계에서 1단계로 내려오면 남은 기회가 세 개로 복구된다", () => {
-    const game = new Game(tapChart(20));
+    const game = new Game(tapChart(STAGE_COMBO + 6));
     missUntil(game, 1);
     missUntil(game, 2); // chances 1
-    hitAll(game, 3, 10); // stage 2
-    missUntil(game, 11); // stage 1
+    hitAll(game, 3, STAGE_COMBO + 2); // stage 2
+    missUntil(game, STAGE_COMBO + 3); // stage 1
     expect(game.stage).toBe(1);
     expect(game.chances).toBe(3);
   });
@@ -185,10 +188,10 @@ describe("클리어와 결과", () => {
     good.press(1.1);
     expect(perfect.score).toBeGreaterThan(good.score);
 
-    const game = new Game(tapChart(10));
-    hitAll(game, 1, 8); // stage 2 reached at the 8th hit
+    const game = new Game(tapChart(STAGE_COMBO + 2));
+    hitAll(game, 1, STAGE_COMBO); // stage 2 reached at the last hit
     const beforeStage2Hit = game.score;
-    game.press(9);
+    game.press(STAGE_COMBO + 1);
     const stage2Gain = game.score - beforeStage2Hit;
     const fresh = new Game(tapChart(1));
     fresh.press(1);
@@ -196,24 +199,25 @@ describe("클리어와 결과", () => {
   });
 
   it("결과는 판정 수, 최고 콤보, 퍼펙트 비율, 최고 편성, 진행 구간을 집계한다", () => {
-    const game = new Game(tapChart(12));
-    hitAll(game, 1, 9); // 9 perfect, stage 2
-    game.press(10.1); // good
-    game.release(10.15);
-    missUntil(game, 11); // stage 1
-    hitAll(game, 12, 12);
-    game.advance(13);
+    const n = STAGE_COMBO;
+    const game = new Game(tapChart(n + 4));
+    hitAll(game, 1, n + 1); // stage 2
+    game.press(n + 2.1); // good
+    game.release(n + 2.15);
+    missUntil(game, n + 3); // stage 1
+    hitAll(game, n + 4, n + 4);
+    game.advance(n + 5);
     const result = game.result();
     expect(result).toMatchObject({
       status: "clear",
-      perfect: 10,
+      perfect: n + 2,
       good: 1,
       miss: 1,
-      maxCombo: 10,
+      maxCombo: n + 2,
       maxStage: 2,
       sectionsReached: 1,
     });
-    expect(result.perfectRate).toBeCloseTo(10 / 12);
+    expect(result.perfectRate).toBeCloseTo((n + 2) / (n + 4));
   });
 
   it("모두 Perfect로 클리어하면 랭크 S다", () => {
@@ -273,7 +277,7 @@ describe("편성에 따라 바뀌는 악보", () => {
   it("악기가 합류하면 화면에 이미 나온 노트는 그대로 두고 그 뒤부터 더 빠르고 촘촘한 박자로 바뀐다", () => {
     const game = new Game();
     let joinedAt = -1;
-    for (let t = 0; t < 30 && (joinedAt < 0 || t < joinedAt + 4); t += 0.02) {
+    for (let t = 0; t < 90 && (joinedAt < 0 || t < joinedAt + 4); t += 0.02) {
       const events = game.advance(t);
       const next = game.chart.notes.find((n) => game.statusOf(n.id) === "pending" && Math.abs(n.time - t) < 0.01);
       if (next && game.stage < 3) events.push(...game.press(next.time));
@@ -294,15 +298,15 @@ describe("편성에 따라 바뀌는 악보", () => {
     game.advance(200);
     expect(game.status).toBe("clear");
     expect(game.maxStage).toBe(3);
-    expect(game.maxDifficulty).toBe(24);
+    expect(game.maxDifficulty).toBe(20);
     expect(game.counts.miss).toBe(0);
   });
 
   it("Miss로 난이도가 내려가면 이어지는 부분이 다시 한 단계 낮은 박자로 돌아온다", () => {
     const game = new Game();
-    playPerfectly(game, 25);
+    playPerfectly(game, 45);
     expect(game.stage).toBeGreaterThanOrEqual(2);
-    const t = 25;
+    const t = 45;
     const pending = game.chart.notes.find((n) => game.statusOf(n.id) === "pending" && n.time > t)!;
     const before = game.difficulty;
     game.advance(pending.time + 0.13);
@@ -352,10 +356,10 @@ describe("난이도 단계", () => {
     expect(game.result().maxDifficulty).toBe(10);
   });
 
-  it("난이도 최고 단계는 24다", () => {
-    const { game } = climb(24);
+  it("난이도 최고 단계는 20이다", () => {
+    const { game } = climb(20);
     expect(game.stage).toBe(3);
-    expect(game.level).toBe(15);
+    expect(game.level).toBe(11);
   });
 
   it("풀 편성 위에서 Miss가 나면 악기는 그대로 두고 난이도만 한 단계 내려간다", () => {

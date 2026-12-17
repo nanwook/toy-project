@@ -60,13 +60,13 @@ const SECTION_SECONDS = SONG_SECONDS / 3;
 /** Difficulty steps between one instrument joining and the next. */
 export const STEPS_PER_STAGE = 4;
 /** Highest level inside each stage: stages 1 and 2 fill their four steps, the full band keeps climbing. */
-export const MAX_LEVEL_BY_STAGE = [STEPS_PER_STAGE - 1, STEPS_PER_STAGE - 1, 15];
-/** Highest difficulty step: 1 + 4 + 4 + 15 = 24. */
+export const MAX_LEVEL_BY_STAGE = [STEPS_PER_STAGE - 1, STEPS_PER_STAGE - 1, 11];
+/** Highest difficulty step: 1 + 4 + 4 + 11 = 20. */
 export const MAX_DIFFICULTY = 1 + 2 * STEPS_PER_STAGE + MAX_LEVEL_BY_STAGE[2];
 /** Extra tempo per level at the full band. */
 const LEVEL_TEMPO = 0.01;
 
-/** The difficulty step shown to the player, 1–24. */
+/** The difficulty step shown to the player, 1–20. */
 export function difficultyOf(stage: number, level: number) {
   return 1 + (stage - 1) * STEPS_PER_STAGE + level;
 }
