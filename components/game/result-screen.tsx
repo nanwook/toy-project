@@ -6,9 +6,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { GameResult } from "@/lib/game/game";
+import type { Registration, ScoreStore } from "@/lib/scoreboard/scoreboard";
 import { cn } from "@/lib/utils";
 
 import { InstrumentIcon } from "./instrument-icon";
+import { RegistrationCard } from "./registration-card";
 import { INSTRUMENTS } from "./instruments";
 
 const COUNT_UP_MS = 700;
@@ -16,11 +18,15 @@ const COUNT_UP_MS = 700;
 interface Props {
   result: GameResult;
   totalSections: number;
+  store: ScoreStore;
+  registration: Registration | null;
+  onRegistered: (registration: Registration) => void;
+  onOpenBoard: () => void;
   onRetry: () => void;
   onHome: () => void;
 }
 
-export function ResultScreen({ result, totalSections, onRetry, onHome }: Props) {
+export function ResultScreen({ result, totalSections, store, registration, onRegistered, onOpenBoard, onRetry, onHome }: Props) {
   const cleared = result.status === "clear";
   const shownScore = useCountUp(result.score);
   return (
@@ -79,7 +85,15 @@ export function ResultScreen({ result, totalSections, onRetry, onHome }: Props) 
         <span>Miss {result.miss}</span>
       </div>
 
-      <div className="mt-auto flex flex-col gap-2">
+      <RegistrationCard
+        result={result}
+        store={store}
+        registration={registration}
+        onRegistered={onRegistered}
+        onOpenBoard={onOpenBoard}
+      />
+
+      <div className="sticky bottom-0 mt-auto flex flex-col gap-2 bg-linear-to-b from-transparent to-(--background) to-30% pt-2">
         <Button size="lg" className="neon-cta h-14 text-lg font-semibold text-white" onClick={onRetry} autoFocus>
           다시 하기
         </Button>

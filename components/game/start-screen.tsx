@@ -7,7 +7,7 @@ const HOW_TO = [
   { icon: "♫", text: <>잘 맞추면 악기가 늘고 곡이 더 빠른 부분으로 <b>건너뛰어요</b></> },
 ];
 
-export function StartScreen({ onStart }: { onStart: () => void }) {
+export function StartScreen({ onStart, onOpenBoard }: { onStart: () => void; onOpenBoard: () => void }) {
   return (
     <div className="flex flex-1 flex-col gap-4">
       <div className="flex flex-1 flex-col justify-center gap-6 py-6">
@@ -38,6 +38,14 @@ export function StartScreen({ onStart }: { onStart: () => void }) {
       <div className="flex flex-col gap-2">
         <Button size="lg" className="neon-cta h-14 text-lg font-semibold text-white" onClick={onStart}>
           시작하기
+        </Button>
+        <Button
+          variant="outline"
+          size="lg"
+          className="border-(--neon-3) bg-transparent text-(--neon-3) shadow-[0_0_10px_rgb(61_245_255/0.25)]"
+          onClick={onOpenBoard}
+        >
+          점수판 보기
         </Button>
         <p className="text-center text-sm text-muted-foreground">
           스페이스 · 클릭 · 터치 모두 같은 버튼이에요
