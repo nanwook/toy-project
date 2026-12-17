@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 const HOW_TO = [
   { icon: "●", text: <>원이 링에 닿을 때 <b>누르기</b></> },
   { icon: "▮", text: <>긴 막대는 <b>끝까지 누르고 있다가</b> 떼기</> },
-  { icon: "♫", text: <>잘 맞추면 악기가 늘고, 놓치면 줄어요</> },
+  { icon: "♫", text: <>잘 맞추면 악기가 늘고 곡이 더 빠른 부분으로 <b>건너뛰어요</b></> },
 ];
 
 export function StartScreen({ onStart }: { onStart: () => void }) {
@@ -13,7 +13,7 @@ export function StartScreen({ onStart }: { onStart: () => void }) {
       <div className="flex flex-1 flex-col justify-center gap-6 py-6">
         <div className="flex flex-col items-start gap-3">
           <Badge variant="outline" className="rounded-sm border-(--neon-3) bg-transparent font-extrabold tracking-wider text-(--neon-3) shadow-[0_0_10px_rgb(61_245_255/0.35)]">
-            캐논 변주곡 · 약 1분
+            캐논 변주곡 · 1분 30초
           </Badge>
           <h1 className="neon-display text-4xl leading-tight [text-shadow:0_0_24px_rgb(255_61_154/0.5)]">
             버튼 하나로
@@ -32,7 +32,7 @@ export function StartScreen({ onStart }: { onStart: () => void }) {
           ))}
         </ul>
         <p className="text-sm text-muted-foreground">
-          첼로 → 드럼 → 바이올린 · 점점 빨라져요
+          악기 셋이 모이면 클라이맥스! 놓치면 다시 느려져요
         </p>
       </div>
       <div className="flex flex-col gap-2">
