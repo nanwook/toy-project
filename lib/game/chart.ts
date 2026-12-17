@@ -36,7 +36,7 @@ export interface Beat {
   section: number;
   /** Stage the notes were written for when this beat was written. */
   stage: number;
-  /** Steps climbed inside the stage: 0–3 while instruments are still joining, 0–11 at the full band. */
+  /** Steps climbed inside the stage: 0–3 while instruments are still joining, 0–6 at the full band. */
   level: number;
   /** How busy the excerpt's music is here, 0 (breathing) to 3 (climax). Fixed by the song, not the player. */
   energy: number;
@@ -74,13 +74,13 @@ const ENERGY_PLAN = [1, 1, 2, 2, 2, 3, 3, 3, 0, 1, 2, 3, 3, 3, 2, 3, 3, 3, 3, 3]
 /** Difficulty steps between one instrument joining and the next. */
 export const STEPS_PER_STAGE = 4;
 /** Highest level inside each stage: stages 1 and 2 fill their four steps, the full band keeps climbing. */
-export const MAX_LEVEL_BY_STAGE = [STEPS_PER_STAGE - 1, STEPS_PER_STAGE - 1, 11];
-/** Highest difficulty step: 1 + 4 + 4 + 11 = 20. */
+export const MAX_LEVEL_BY_STAGE = [STEPS_PER_STAGE - 1, STEPS_PER_STAGE - 1, 6];
+/** Highest difficulty step: 1 + 4 + 4 + 6 = 15. */
 export const MAX_DIFFICULTY = 1 + 2 * STEPS_PER_STAGE + MAX_LEVEL_BY_STAGE[2];
 /** From this difficulty up, each pass of the ground bass is written at its own difficulty. */
 export const SPREAD_FROM = 10;
 
-/** The difficulty step shown to the player, 1–20. */
+/** The difficulty step shown to the player, 1–15. */
 export function difficultyOf(stage: number, level: number) {
   return 1 + (stage - 1) * STEPS_PER_STAGE + level;
 }
@@ -97,8 +97,8 @@ export const REWRITE_AHEAD = 1.7;
 const TIER_RANGES = [
   [1, 4],
   [5, 8],
-  [9, 16],
-  [17, 20],
+  [9, 12],
+  [13, 15],
 ];
 
 function tierOf(difficulty: number) {
@@ -111,6 +111,9 @@ function fillOf(difficulty: number, tier: number) {
   const [low, high] = TIER_RANGES[tier];
   return Math.min(Math.max((difficulty - low) / (high - low), 0), 1);
 }
+
+/** Beats of quiet after a hold is released before the next note, so letting go is never mistaken for the next press. */
+export const HOLD_GAP_BEATS = 1;
 
 /** Share of rhythm cells that are holds in each section, so press-and-release never goes away. */
 const HOLD_SHARE = [0.4, 0.4, 0.7];
@@ -198,7 +201,7 @@ interface Cell {
 /**
  * Writes the chart as the song plays. The music is one fixed excerpt at one tempo; what the
  * player's difficulty changes is the notes laid over it. From difficulty 10 up, every pass of
- * the ground bass gets its own difficulty between 10 and 20, following how busy the music is.
+ * the ground bass gets its own difficulty between 10 and 15, following how busy the music is.
  */
 export class ChartDirector {
   readonly chart: Chart;
@@ -253,7 +256,7 @@ export class ChartDirector {
     const energy = ENERGY_PLAN[Math.min(cycle, ENERGY_PLAN.length - 1)];
     const player = difficultyOf(stage, level);
     // Past the spread line the player's own step no longer sets the pass; the music does.
-    const local = player >= SPREAD_FROM ? SPREAD_FROM + energy * 2 + (mix(this.seed, cycle) % 5) : player;
+    const local = player >= SPREAD_FROM ? SPREAD_FROM + energy + (mix(this.seed, cycle) % 3) : player;
 
     this.cells.push({ start, beatIndex: beats.length, noteIndex: chart.notes.length, beat: this.cursorBeat });
 
@@ -270,13 +273,19 @@ export class ChartDirector {
       });
     }
 
+    // Whatever is released last (even in the previous cell) keeps the next notes at a distance.
+    const lastHold = chart.notes.findLast((n) => n.kind === "hold");
+    let clearAt = lastHold ? lastHold.time + lastHold.duration + HOLD_GAP_BEATS * BEAT_SECONDS : -Infinity;
     for (const hit of this.pick(section, local)) {
       const [offset, hold] = typeof hit === "number" ? [hit, 0] : hit;
+      const time = start + offset * BEAT_SECONDS;
+      if (time < clearAt - 1e-9) continue;
+      if (hold > 0) clearAt = time + (hold + HOLD_GAP_BEATS) * BEAT_SECONDS;
       const beatInCell = Math.floor(offset);
       const frac = offset - beatInCell;
       chart.notes.push({
         id: chart.notes.length,
-        time: start + offset * BEAT_SECONDS,
+        time,
         kind: hold > 0 ? "hold" : "tap",
         duration: hold * BEAT_SECONDS,
         section,

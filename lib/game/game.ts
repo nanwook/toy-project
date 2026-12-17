@@ -31,7 +31,7 @@ export interface GameResult {
   /** Share of all judgments that were Perfect, 0–1. */
   perfectRate: number;
   maxStage: number;
-  /** Highest difficulty step reached, 1–20. */
+  /** Highest difficulty step reached, 1–15. */
   maxDifficulty: number;
   sectionsReached: number;
   rank: Rank;
@@ -89,7 +89,7 @@ export class Game {
     this.noteStatus = this.chart.notes.map(() => "pending");
   }
 
-  /** The difficulty step shown to the player, 1–20: four per stage, then one more per level at the full band. */
+  /** The difficulty step shown to the player, 1–15: four per stage, then one more per level at the full band. */
   get difficulty() {
     return difficultyOf(this.stage, this.level);
   }

@@ -308,7 +308,8 @@ describe("편성에 따라 바뀌는 악보", () => {
     game.advance(200);
     expect(game.status).toBe("clear");
     expect(game.maxStage).toBe(3);
-    expect(game.maxDifficulty).toBe(20);
+    // Gaps after holds thin the notes out, so a flawless play climbs high but not always to the cap.
+    expect(game.maxDifficulty).toBeGreaterThanOrEqual(15);
     expect(game.counts.miss).toBe(0);
   });
 
@@ -366,10 +367,15 @@ describe("난이도 단계", () => {
     expect(game.result().maxDifficulty).toBe(10);
   });
 
-  it("난이도 최고 단계는 20이다", () => {
-    const { game } = climb(20);
+  it("난이도 최고 단계는 15이고 그 위로는 오르지 않는다", () => {
+    const steps = 14 * COMBO_PER_STEP;
+    const game = new Game(tapChart(steps + 10));
+    hitAll(game, 1, steps);
+    expect(game.difficulty).toBe(15);
     expect(game.stage).toBe(3);
-    expect(game.level).toBe(11);
+    expect(game.level).toBe(6);
+    hitAll(game, steps + 1, steps + 10);
+    expect(game.difficulty).toBe(15);
   });
 
   it("풀 편성 위에서 Miss가 나면 악기는 그대로 두고 난이도만 한 단계 내려간다", () => {
