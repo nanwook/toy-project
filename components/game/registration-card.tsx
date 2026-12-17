@@ -125,7 +125,8 @@ export function RegistrationCard({ result, store, registration, onRegistered, on
               autoCapitalize="off"
               spellCheck={false}
               placeholder="별명을 입력하세요"
-              className="h-10 rounded-lg bg-background text-base focus-visible:border-(--neon-3) focus-visible:ring-(--neon-3)/30"
+              // scroll-mb keeps the field clear of the sticky action bar when focus scrolls it into view.
+              className="scroll-mb-36 h-10 rounded-lg bg-background text-base focus-visible:border-(--neon-3) focus-visible:ring-(--neon-3)/30"
             />
             <Button type="submit" variant="secondary" size="lg" className="rounded-lg" disabled={submitting}>
               {submitting ? "등록 중…" : problem === "server" ? "다시 시도" : "등록"}
